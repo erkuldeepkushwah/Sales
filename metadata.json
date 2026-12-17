@@ -1,0 +1,6 @@
+{
+  "name": "Dealer Master & Call Log",
+  "description": "Field sales dealer master form and call outcome tracker with searchable shop and salesman pickers.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
