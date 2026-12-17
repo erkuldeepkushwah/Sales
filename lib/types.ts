@@ -1,5 +1,7 @@
 export type DealerTier = 'A (Platinum)' | 'B (Gold)' | 'C (Regular)' | '';
 
+export type StateCode = 'MP' | 'CG' | 'UP' | 'RJ' | 'MH' | 'DL' | '';
+
 export type BuyerCategory =
   | ''
   | 'Distributor'
@@ -17,12 +19,30 @@ export type CallOutcome =
   | 'Follow-Up Needed'
   | 'Not Interested';
 
+export type PaymentMode =
+  | ''
+  | 'UPI / NEFT'
+  | 'Cheque / PDC'
+  | 'Cash'
+  | 'Credit';
+
+export type ExpenseCategory =
+  | ''
+  | 'Travel / Fuel'
+  | 'Food / DA'
+  | 'Lodging'
+  | 'Courier / Misc';
+
 export interface DealerRecord {
   id: string;
+  dealerId: string;
   shopName: string;
+  contactPerson: string;
+  address: string;
+  stateCode: StateCode;
+  cityDistrict: string;
   salesmanName: string;
   contactPhone: string;
-  city: string;
   gstin: string;
   buyerCategory: BuyerCategory;
   dealerTier: DealerTier;
@@ -34,10 +54,20 @@ export interface DealerRecord {
 
 export interface CallLogRecord {
   id: string;
+  callId: string;
+  visitDate: string; // ISO date string
+  tourRouteName: string;
   shopName: string;
   salesmanName: string;
-  callOutcome: CallOutcome;
+  cityDistrict: string;
+  dealerType: string;
+  buyerCategory: string;
+  liveDemoShown: 'Yes' | 'No' | '';
+  itemsOrdered: string;
+  orderValuePreGst: number;
   paymentCollected: number;
+  callOutcome: CallOutcome;
+  paymentMode: PaymentMode;
   followUpDate: string; // ISO string
   callNotes: string;
   nextAction: string;
@@ -45,4 +75,16 @@ export interface CallLogRecord {
   createdAt: string;
 }
 
-export type ActiveFormTab = 'dealer' | 'call';
+export interface ExpenseRecord {
+  id: string;
+  expenseId: string;
+  salesmanName: string;
+  category: ExpenseCategory;
+  amount: number;
+  expenseDate: string;
+  remarks: string;
+  createdAt: string;
+}
+
+export type PrimarySection = 'dealers' | 'visits' | 'expenses' | 'assistant';
+export type ActiveFormKind = 'dealer' | 'call' | 'expense';

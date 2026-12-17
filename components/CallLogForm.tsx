@@ -1,16 +1,24 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, ChevronDown, MapPin, Minus, Plus } from 'lucide-react';
+import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
 import { CallLogRecord } from '@/lib/types';
-import { formatAppSheetDateTime, toDatetimeLocalValue } from '@/lib/seed-data';
+import {
+  formatAppSheetDate,
+  formatAppSheetDateTime,
+  toDateInputValue,
+  toDatetimeLocalValue,
+} from '@/lib/seed-data';
 
 interface CallLogFormProps {
   formData: CallLogRecord;
+  stateCode: string;
+  onStateCodeChange: (code: string) => void;
   onChange: (updated: CallLogRecord) => void;
   onOpenShopPicker: () => void;
   onOpenSalesmanPicker: () => void;
   onOpenOutcomePicker: () => void;
+  onOpenPaymentModePicker: () => void;
   onNotify: (message: string) => void;
   validationErrors: {
     shopName?: boolean;
@@ -19,35 +27,63 @@ interface CallLogFormProps {
   };
 }
 
+const STATE_LIST = ['MP', 'CG', 'UP', 'RJ', 'MH', 'DL'];
+
 export default function CallLogForm({
   formData,
+  stateCode,
+  onStateCodeChange,
   onChange,
   onOpenShopPicker,
   onOpenSalesmanPicker,
   onOpenOutcomePicker,
+  onOpenPaymentModePicker,
   onNotify,
   validationErrors,
 }: CallLogFormProps) {
-  const [amountInput, setAmountInput] = useState<string>(
+  const [orderInput, setOrderInput] = useState<string>(
+    formData.orderValuePreGst.toFixed(2)
+  );
+  const [isEditingOrder, setIsEditingOrder] = useState(false);
+
+  const [paymentInput, setPaymentInput] = useState<string>(
     formData.paymentCollected.toFixed(2)
   );
-  const [isEditingAmount, setIsEditingAmount] = useState(false);
+  const [isEditingPayment, setIsEditingPayment] = useState(false);
   const [locating, setLocating] = useState(false);
-  const dateInputRef = useRef<HTMLInputElement>(null);
 
-  const displayedAmount = isEditingAmount
-    ? amountInput
+  const visitDateRef = useRef<HTMLInputElement>(null);
+  const followUpRef = useRef<HTMLInputElement>(null);
+
+  const displayedOrderValue = isEditingOrder
+    ? orderInput
+    : formData.orderValuePreGst.toFixed(2);
+
+  const displayedPayment = isEditingPayment
+    ? paymentInput
     : formData.paymentCollected.toFixed(2);
 
-  const handleStepAmount = (delta: number) => {
-    const next = Math.max(0, Number((formData.paymentCollected + delta).toFixed(2)));
-    setAmountInput(next.toFixed(2));
+  const handleStepOrder = (delta: number) => {
+    const next = Math.max(
+      0,
+      Number((formData.orderValuePreGst + delta).toFixed(2))
+    );
+    setOrderInput(next.toFixed(2));
+    onChange({ ...formData, orderValuePreGst: next });
+  };
+
+  const handleStepPayment = (delta: number) => {
+    const next = Math.max(
+      0,
+      Number((formData.paymentCollected + delta).toFixed(2))
+    );
+    setPaymentInput(next.toFixed(2));
     onChange({ ...formData, paymentCollected: next });
   };
 
   const handleCaptureLocation = () => {
     if (!navigator.geolocation) {
-      const fallback = '22.7196, 75.8577';
+      const fallback = '23.7118, 76.0154';
       onChange({ ...formData, gpsLocation: fallback });
       onNotify('Location captured from regional preset.');
       return;
@@ -56,23 +92,24 @@ export default function CallLogForm({
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const coords = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+        const coords = `${pos.coords.latitude.toFixed(
+          6
+        )}, ${pos.coords.longitude.toFixed(6)}`;
         onChange({ ...formData, gpsLocation: coords });
         setLocating(false);
         onNotify('GPS coordinates captured.');
       },
       () => {
-        const fallback = '22.7196, 75.8577';
+        const fallback = '23.7118, 76.0154';
         onChange({ ...formData, gpsLocation: fallback });
         setLocating(false);
-        onNotify('Location permission blocked — filled Indore coordinates.');
+        onNotify('Location permission blocked — filled regional coordinates.');
       },
       { enableHighAccuracy: true, timeout: 5000 }
     );
   };
 
-  const handleOpenDatePicker = () => {
-    const el = dateInputRef.current;
+  const openPicker = (el: HTMLInputElement | null) => {
     if (!el) return;
     if (typeof el.showPicker === 'function') {
       try {
@@ -88,38 +125,87 @@ export default function CallLogForm({
 
   return (
     <div className="space-y-5">
-      {/* Shop_Name Picker */}
+      {/* Call_ID* */}
       <div>
-        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Shop_Name<span className="text-[#2B73C7] ml-0.5">*</span>
-        </label>
-        <button
-          type="button"
-          onClick={onOpenShopPicker}
-          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] flex items-center justify-between text-left transition-colors ${
-            validationErrors.shopName
-              ? 'border-[#D93025]'
-              : 'border-[#C4C7CC] hover:border-[#80868B] focus:outline-none focus:border-[#2B73C7]'
-          }`}
+        <label
+          htmlFor="call-field-id"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
         >
-          <span
-            className={`text-[15.5px] truncate pr-2 ${
-              formData.shopName ? 'text-[#202124]' : 'text-[#757575]'
-            }`}
+          Call_ID<span className="text-[#2B73C7] ml-0.5">*</span>
+        </label>
+        <input
+          id="call-field-id"
+          type="text"
+          readOnly
+          value={formData.callId}
+          className="w-full h-[48px] px-3.5 bg-[#FAFAFA] border border-[#E2E4E8] rounded-[4px] text-[15.5px] text-[#757575] tabular-nums focus:outline-none"
+        />
+      </div>
+
+      {/* Visit_Date* */}
+      <div>
+        <label
+          htmlFor="call-visit-date"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Visit_Date<span className="text-[#2B73C7] ml-0.5">*</span>
+        </label>
+        <div className="relative w-full h-[48px] bg-[#FAFAFA] border border-[#E2E4E8] rounded-[4px] flex items-center overflow-hidden">
+          <input
+            id="call-visit-date"
+            type="text"
+            readOnly
+            onClick={() => openPicker(visitDateRef.current)}
+            value={formatAppSheetDate(formData.visitDate)}
+            className="flex-1 h-full px-3.5 text-[15.5px] text-[#757575] tabular-nums bg-transparent focus:outline-none cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={() => openPicker(visitDateRef.current)}
+            aria-label="Select Visit Date"
+            className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] transition-colors shrink-0"
           >
-            {formData.shopName || 'Select Shop_Name'}
-          </span>
-          <ChevronDown className="w-4 h-4 text-[#5F6368] shrink-0 fill-[#5F6368]" />
-        </button>
-        {validationErrors.shopName && (
-          <p className="mt-1 text-[12.5px] text-[#D93025]">Shop_Name is required</p>
-        )}
+            <Calendar className="w-[19px] h-[19px]" />
+          </button>
+          <input
+            ref={visitDateRef}
+            type="date"
+            value={toDateInputValue(formData.visitDate)}
+            onChange={(e) => {
+              if (e.target.value) {
+                onChange({ ...formData, visitDate: e.target.value });
+              }
+            }}
+            aria-hidden="true"
+            tabIndex={-1}
+            className="sr-only"
+          />
+        </div>
+      </div>
+
+      {/* Tour_Route_Name */}
+      <div>
+        <label
+          htmlFor="call-tour-route"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Tour_Route_Name
+        </label>
+        <input
+          id="call-tour-route"
+          type="text"
+          value={formData.tourRouteName}
+          onChange={(e) =>
+            onChange({ ...formData, tourRouteName: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
       </div>
 
       {/* Salesman_Name Picker */}
       <div>
         <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Salesman_Name<span className="text-[#2B73C7] ml-0.5">*</span>
+          Salesman_Name
         </label>
         <button
           type="button"
@@ -135,19 +221,313 @@ export default function CallLogForm({
               formData.salesmanName ? 'text-[#202124]' : 'text-[#757575]'
             }`}
           >
-            {formData.salesmanName || 'Select Salesman_Name'}
+            {formData.salesmanName || ''}
           </span>
-          <ChevronDown className="w-4 h-4 text-[#5F6368] shrink-0 fill-[#5F6368]" />
+          <CaretDown />
         </button>
         {validationErrors.salesmanName && (
-          <p className="mt-1 text-[12.5px] text-[#D93025]">Salesman_Name is required</p>
+          <p className="mt-1 text-[12.5px] text-[#D93025]">
+            Salesman_Name is required
+          </p>
         )}
+      </div>
+
+      {/* Shop_Name Picker */}
+      <div>
+        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
+          Shop_Name
+        </label>
+        <button
+          type="button"
+          onClick={onOpenShopPicker}
+          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] flex items-center justify-between text-left transition-colors ${
+            validationErrors.shopName
+              ? 'border-[#D93025]'
+              : 'border-[#C4C7CC] hover:border-[#80868B] focus:outline-none focus:border-[#2B73C7]'
+          }`}
+        >
+          <span
+            className={`text-[15.5px] truncate pr-2 ${
+              formData.shopName ? 'text-[#202124]' : 'text-[#757575]'
+            }`}
+          >
+            {formData.shopName || ''}
+          </span>
+          <CaretDown />
+        </button>
+        {validationErrors.shopName && (
+          <p className="mt-1 text-[12.5px] text-[#D93025]">
+            Shop_Name is required
+          </p>
+        )}
+      </div>
+
+      {/* State_Code */}
+      <div>
+        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
+          State_Code
+        </label>
+        <div className="grid grid-cols-6 gap-2">
+          {STATE_LIST.map((code) => {
+            const isSelected = stateCode === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onStateCodeChange(isSelected ? '' : code)}
+                className={`h-[48px] rounded-[4px] border text-[15px] transition-colors ${
+                  isSelected
+                    ? 'bg-[#EBF3FC] border-[#2B73C7] text-[#1E5AA8] font-medium'
+                    : 'bg-[#F5F6F7] border-[#E2E4E8] text-[#3C4043] hover:bg-[#ECEEF1]'
+                }`}
+              >
+                {code}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* City_District */}
+      <div>
+        <label
+          htmlFor="call-city-district"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          City_District
+        </label>
+        <input
+          id="call-city-district"
+          type="text"
+          value={formData.cityDistrict}
+          onChange={(e) =>
+            onChange({
+              ...formData,
+              cityDistrict: e.target.value.toUpperCase(),
+            })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* Dealer_Type */}
+      <div>
+        <label
+          htmlFor="call-dealer-type"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Dealer_Type
+        </label>
+        <input
+          id="call-dealer-type"
+          type="text"
+          value={formData.dealerType}
+          onChange={(e) =>
+            onChange({ ...formData, dealerType: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* Buyer_Category */}
+      <div>
+        <label
+          htmlFor="call-buyer-category"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Buyer_Category
+        </label>
+        <input
+          id="call-buyer-category"
+          type="text"
+          value={formData.buyerCategory}
+          onChange={(e) =>
+            onChange({ ...formData, buyerCategory: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* Live_Demo_Shown (Yes / No) */}
+      <div>
+        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
+          Live_Demo_Shown
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          {(['Yes', 'No'] as const).map((opt) => {
+            const isSelected = formData.liveDemoShown === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...formData,
+                    liveDemoShown: isSelected ? '' : opt,
+                  })
+                }
+                className={`h-[48px] rounded-[4px] border text-[15.5px] transition-colors ${
+                  isSelected
+                    ? 'bg-[#EBF3FC] border-[#2B73C7] text-[#1E5AA8] font-medium'
+                    : 'bg-[#F5F6F7] border-[#E2E4E8] text-[#3C4043] hover:bg-[#ECEEF1]'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Items_Ordered */}
+      <div>
+        <label
+          htmlFor="call-items-ordered"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Items_Ordered
+        </label>
+        <input
+          id="call-items-ordered"
+          type="text"
+          value={formData.itemsOrdered}
+          onChange={(e) =>
+            onChange({ ...formData, itemsOrdered: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* Order_Value_PreGST */}
+      <div>
+        <label
+          htmlFor="call-order-value"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Order_Value_PreGST
+        </label>
+        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+          <span className="pl-3.5 pr-1.5 text-[15.5px] text-[#202124] select-none">
+            $
+          </span>
+          <input
+            id="call-order-value"
+            type="number"
+            step="0.01"
+            min="0"
+            value={displayedOrderValue}
+            onFocus={() => {
+              setIsEditingOrder(true);
+              setOrderInput(
+                formData.orderValuePreGst === 0
+                  ? ''
+                  : String(formData.orderValuePreGst)
+              );
+            }}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setOrderInput(raw);
+              const parsed = parseFloat(raw);
+              onChange({
+                ...formData,
+                orderValuePreGst: Number.isNaN(parsed)
+                  ? 0
+                  : Math.max(0, parsed),
+              });
+            }}
+            onBlur={() => {
+              setIsEditingOrder(false);
+              setOrderInput(formData.orderValuePreGst.toFixed(2));
+            }}
+            placeholder="0.00"
+            className="flex-1 h-full pr-2 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          />
+          <button
+            type="button"
+            onClick={() => handleStepOrder(-500)}
+            aria-label="Decrease Order Value"
+            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0"
+          >
+            <Minus className="w-[18px] h-[18px] stroke-[2.25]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStepOrder(500)}
+            aria-label="Increase Order Value"
+            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0 mr-0.5"
+          >
+            <Plus className="w-[18px] h-[18px] stroke-[2.25]" />
+          </button>
+        </div>
+      </div>
+
+      {/* Payment_Collected */}
+      <div>
+        <label
+          htmlFor="field-payment-collected"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Payment_Collected
+        </label>
+        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+          <span className="pl-3.5 pr-1.5 text-[15.5px] text-[#202124] select-none">
+            $
+          </span>
+          <input
+            id="field-payment-collected"
+            type="number"
+            step="0.01"
+            min="0"
+            value={displayedPayment}
+            onFocus={() => {
+              setIsEditingPayment(true);
+              setPaymentInput(
+                formData.paymentCollected === 0
+                  ? ''
+                  : String(formData.paymentCollected)
+              );
+            }}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setPaymentInput(raw);
+              const parsed = parseFloat(raw);
+              onChange({
+                ...formData,
+                paymentCollected: Number.isNaN(parsed)
+                  ? 0
+                  : Math.max(0, parsed),
+              });
+            }}
+            onBlur={() => {
+              setIsEditingPayment(false);
+              setPaymentInput(formData.paymentCollected.toFixed(2));
+            }}
+            placeholder="0.00"
+            className="flex-1 h-full pr-2 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          />
+          <button
+            type="button"
+            onClick={() => handleStepPayment(-500)}
+            aria-label="Decrease Payment Collected"
+            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0"
+          >
+            <Minus className="w-[18px] h-[18px] stroke-[2.25]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStepPayment(500)}
+            aria-label="Increase Payment Collected"
+            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0 mr-0.5"
+          >
+            <Plus className="w-[18px] h-[18px] stroke-[2.25]" />
+          </button>
+        </div>
       </div>
 
       {/* Call_Outcome Picker */}
       <div>
         <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Call_Outcome<span className="text-[#2B73C7] ml-0.5">*</span>
+          Call_Outcome
         </label>
         <button
           type="button"
@@ -163,69 +543,36 @@ export default function CallLogForm({
               formData.callOutcome ? 'text-[#202124]' : 'text-[#757575]'
             }`}
           >
-            {formData.callOutcome || 'Select Call_Outcome'}
+            {formData.callOutcome || ''}
           </span>
-          <ChevronDown className="w-4 h-4 text-[#5F6368] shrink-0 fill-[#5F6368]" />
+          <CaretDown />
         </button>
         {validationErrors.callOutcome && (
-          <p className="mt-1 text-[12.5px] text-[#D93025]">Call_Outcome is required</p>
+          <p className="mt-1 text-[12.5px] text-[#D93025]">
+            Call_Outcome is required
+          </p>
         )}
       </div>
 
-      {/* Payment_Collected */}
+      {/* Payment_Mode Picker */}
       <div>
-        <label
-          htmlFor="field-payment-collected"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
-        >
-          Payment_Collected
+        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
+          Payment_Mode
         </label>
-        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
-          <input
-            id="field-payment-collected"
-            type="number"
-            step="0.01"
-            min="0"
-            value={displayedAmount}
-            onFocus={() => {
-              setIsEditingAmount(true);
-              setAmountInput(
-                formData.paymentCollected === 0 ? '' : String(formData.paymentCollected)
-              );
-            }}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setAmountInput(raw);
-              const parsed = parseFloat(raw);
-              onChange({
-                ...formData,
-                paymentCollected: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
-              });
-            }}
-            onBlur={() => {
-              setIsEditingAmount(false);
-              setAmountInput(formData.paymentCollected.toFixed(2));
-            }}
-            placeholder="0.00"
-            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <button
-            type="button"
-            onClick={() => handleStepAmount(-500)}
-            aria-label="Decrease Payment Collected"
-            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0"
+        <button
+          type="button"
+          onClick={onOpenPaymentModePicker}
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] hover:border-[#80868B] rounded-[4px] flex items-center justify-between text-left focus:outline-none focus:border-[#2B73C7] transition-colors"
+        >
+          <span
+            className={`text-[15.5px] truncate pr-2 ${
+              formData.paymentMode ? 'text-[#202124]' : 'text-[#757575]'
+            }`}
           >
-            <Minus className="w-[18px] h-[18px] stroke-[2.25]" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStepAmount(500)}
-            aria-label="Increase Payment Collected"
-            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0 mr-0.5"
-          >
-            <Plus className="w-[18px] h-[18px] stroke-[2.25]" />
-          </button>
-        </div>
+            {formData.paymentMode || ''}
+          </span>
+          <CaretDown />
+        </button>
       </div>
 
       {/* Follow_Up_Date */}
@@ -241,20 +588,20 @@ export default function CallLogForm({
             id="field-follow-up-date"
             type="text"
             readOnly
-            onClick={handleOpenDatePicker}
+            onClick={() => openPicker(followUpRef.current)}
             value={formatAppSheetDateTime(formData.followUpDate)}
             className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none cursor-pointer"
           />
           <button
             type="button"
-            onClick={handleOpenDatePicker}
+            onClick={() => openPicker(followUpRef.current)}
             aria-label="Select Follow Up Date"
             className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] hover:bg-[#F5F6F7] transition-colors shrink-0"
           >
             <Calendar className="w-[19px] h-[19px]" />
           </button>
           <input
-            ref={dateInputRef}
+            ref={followUpRef}
             type="datetime-local"
             value={toDatetimeLocalValue(formData.followUpDate)}
             onChange={(e) => {
@@ -269,21 +616,20 @@ export default function CallLogForm({
         </div>
       </div>
 
-      {/* Call_Notes */}
+      {/* Comments */}
       <div>
         <label
           htmlFor="field-call-notes"
           className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
         >
-          Call_Notes
+          Comments
         </label>
         <textarea
           id="field-call-notes"
-          rows={3}
+          rows={2}
           value={formData.callNotes}
           onChange={(e) => onChange({ ...formData, callNotes: e.target.value })}
-          placeholder="Order details, stock requirement, or remarks"
-          className="w-full px-3.5 py-2.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15px] text-[#202124] placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors resize-none"
+          className="w-full px-3.5 py-2.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors resize-none"
         />
       </div>
 
@@ -299,9 +645,10 @@ export default function CallLogForm({
           id="field-next-action"
           type="text"
           value={formData.nextAction}
-          onChange={(e) => onChange({ ...formData, nextAction: e.target.value })}
-          placeholder="e.g. Share proforma invoice"
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors"
+          onChange={(e) =>
+            onChange({ ...formData, nextAction: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
         />
       </div>
 
@@ -321,7 +668,6 @@ export default function CallLogForm({
             onChange={(e) =>
               onChange({ ...formData, gpsLocation: e.target.value })
             }
-            placeholder=""
             className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none"
           />
           <button
@@ -340,5 +686,20 @@ export default function CallLogForm({
         </div>
       </div>
     </div>
+  );
+}
+
+function CaretDown() {
+  return (
+    <svg
+      width="10"
+      height="6"
+      viewBox="0 0 10 6"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="M0 0.5L5 5.5L10 0.5H0Z" fill="#5F6368" />
+    </svg>
   );
 }

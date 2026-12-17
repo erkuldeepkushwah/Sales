@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, ChevronDown, MapPin, Minus, Plus } from 'lucide-react';
-import { BuyerCategory, DealerRecord, DealerTier } from '@/lib/types';
+import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
+import { BuyerCategory, DealerRecord, DealerTier, StateCode } from '@/lib/types';
 import {
   BUYER_CATEGORY_OPTIONS,
   DEALER_TIER_OPTIONS,
+  STATE_CODES,
   formatAppSheetDateTime,
   toDatetimeLocalValue,
 } from '@/lib/seed-data';
@@ -13,17 +14,19 @@ import {
 interface DealerMasterFormProps {
   formData: DealerRecord;
   onChange: (updated: DealerRecord) => void;
-  onOpenShopPicker: () => void;
-  onOpenSalesmanPicker: () => void;
+  onOpenCityPicker: () => void;
   onNotify: (message: string) => void;
-  validationErrors: { shopName?: boolean; openingOutstanding?: boolean };
+  validationErrors: {
+    dealerId?: boolean;
+    shopName?: boolean;
+    openingOutstanding?: boolean;
+  };
 }
 
 export default function DealerMasterForm({
   formData,
   onChange,
-  onOpenShopPicker,
-  onOpenSalesmanPicker,
+  onOpenCityPicker,
   onNotify,
   validationErrors,
 }: DealerMasterFormProps) {
@@ -39,32 +42,37 @@ export default function DealerMasterForm({
     : formData.openingOutstanding.toFixed(2);
 
   const handleStepAmount = (delta: number) => {
-    const next = Math.max(0, Number((formData.openingOutstanding + delta).toFixed(2)));
+    const next = Math.max(
+      0,
+      Number((formData.openingOutstanding + delta).toFixed(2))
+    );
     setOutstandingInput(next.toFixed(2));
     onChange({ ...formData, openingOutstanding: next });
   };
 
   const handleCaptureLocation = () => {
     if (!navigator.geolocation) {
-      const fallback = '22.7196, 75.8577';
+      const fallback = '23.7118, 76.0154';
       onChange({ ...formData, shopLatLong: fallback });
-      onNotify('Location captured from regional preset (GPS unavailable).');
+      onNotify('Location captured from regional preset.');
       return;
     }
 
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const coords = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+        const coords = `${pos.coords.latitude.toFixed(
+          6
+        )}, ${pos.coords.longitude.toFixed(6)}`;
         onChange({ ...formData, shopLatLong: coords });
         setLocating(false);
         onNotify('GPS coordinates captured.');
       },
       () => {
-        const fallback = '22.7196, 75.8577';
+        const fallback = '23.7118, 76.0154';
         onChange({ ...formData, shopLatLong: fallback });
         setLocating(false);
-        onNotify('Location permission blocked — filled Indore coordinates.');
+        onNotify('Location permission blocked — filled regional coordinates.');
       },
       { enableHighAccuracy: true, timeout: 5000 }
     );
@@ -78,7 +86,7 @@ export default function DealerMasterForm({
         el.showPicker();
         return;
       } catch {
-        // Fallback to focus/click
+        // Fallback
       }
     }
     el.focus();
@@ -87,53 +95,146 @@ export default function DealerMasterForm({
 
   return (
     <div className="space-y-5">
-      {/* Shop_Name Picker */}
+      {/* Dealer_ID* */}
       <div>
-        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Shop_Name<span className="text-[#2B73C7] ml-0.5">*</span>
-        </label>
-        <button
-          type="button"
-          onClick={onOpenShopPicker}
-          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] flex items-center justify-between text-left transition-colors ${
-            validationErrors.shopName
-              ? 'border-[#D93025]'
-              : 'border-[#C4C7CC] hover:border-[#80868B] focus:outline-none focus:border-[#2B73C7]'
-          }`}
+        <label
+          htmlFor="field-dealer-id"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
         >
-          <span
-            className={`text-[15.5px] truncate pr-2 ${
-              formData.shopName ? 'text-[#202124]' : 'text-[#757575]'
-            }`}
-          >
-            {formData.shopName || 'Select Shop_Name'}
-          </span>
-          <ChevronDown className="w-4 h-4 text-[#5F6368] shrink-0 fill-[#5F6368]" />
-        </button>
+          Dealer_ID<span className="text-[#2B73C7] ml-0.5">*</span>
+        </label>
+        <input
+          id="field-dealer-id"
+          type="text"
+          value={formData.dealerId}
+          onChange={(e) => onChange({ ...formData, dealerId: e.target.value })}
+          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] text-[16px] text-[#202124] tabular-nums focus:outline-none focus:border-[#2B73C7] transition-colors ${
+            validationErrors.dealerId ? 'border-[#D93025]' : 'border-[#C4C7CC]'
+          }`}
+        />
+      </div>
+
+      {/* Shop_Name */}
+      <div>
+        <label
+          htmlFor="field-shop-name"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Shop_Name
+        </label>
+        <input
+          id="field-shop-name"
+          type="text"
+          value={formData.shopName}
+          onChange={(e) => onChange({ ...formData, shopName: e.target.value })}
+          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors ${
+            validationErrors.shopName ? 'border-[#D93025]' : 'border-[#C4C7CC]'
+          }`}
+        />
         {validationErrors.shopName && (
-          <p className="mt-1 text-[12.5px] text-[#D93025]">Shop_Name is required</p>
+          <p className="mt-1 text-[12.5px] text-[#D93025]">
+            Shop_Name is required
+          </p>
         )}
       </div>
 
-      {/* Salesman_Name Picker */}
+      {/* Contact_Person */}
+      <div>
+        <label
+          htmlFor="field-contact-person"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Contact_Person
+        </label>
+        <input
+          id="field-contact-person"
+          type="text"
+          value={formData.contactPerson}
+          onChange={(e) =>
+            onChange({ ...formData, contactPerson: e.target.value })
+          }
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* Address */}
+      <div>
+        <label
+          htmlFor="field-address"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Address
+        </label>
+        <input
+          id="field-address"
+          type="text"
+          value={formData.address}
+          onChange={(e) => onChange({ ...formData, address: e.target.value })}
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
+      </div>
+
+      {/* State_Code */}
       <div>
         <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Salesman_Name
+          State_Code
         </label>
-        <button
-          type="button"
-          onClick={onOpenSalesmanPicker}
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] hover:border-[#80868B] rounded-[4px] flex items-center justify-between text-left focus:outline-none focus:border-[#2B73C7] transition-colors"
+        <div className="grid grid-cols-6 gap-2">
+          {STATE_CODES.map((code) => {
+            const isSelected = formData.stateCode === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...formData,
+                    stateCode: (isSelected ? '' : code) as StateCode,
+                  })
+                }
+                className={`h-[48px] rounded-[4px] border text-[15px] transition-colors ${
+                  isSelected
+                    ? 'bg-[#EBF3FC] border-[#2B73C7] text-[#1E5AA8] font-medium'
+                    : 'bg-[#F5F6F7] border-[#E2E4E8] text-[#3C4043] hover:bg-[#ECEEF1]'
+                }`}
+              >
+                {code}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* City_District with + button */}
+      <div>
+        <label
+          htmlFor="field-city-district"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
         >
-          <span
-            className={`text-[15.5px] truncate pr-2 ${
-              formData.salesmanName ? 'text-[#202124]' : 'text-[#757575]'
-            }`}
+          City_District
+        </label>
+        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+          <input
+            id="field-city-district"
+            type="text"
+            value={formData.cityDistrict}
+            onChange={(e) =>
+              onChange({
+                ...formData,
+                cityDistrict: e.target.value.toUpperCase(),
+              })
+            }
+            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] bg-transparent focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={onOpenCityPicker}
+            aria-label="Pick or add City_District"
+            className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] hover:bg-[#F5F6F7] transition-colors shrink-0"
           >
-            {formData.salesmanName || 'Select Salesman_Name'}
-          </span>
-          <ChevronDown className="w-4 h-4 text-[#5F6368] shrink-0 fill-[#5F6368]" />
-        </button>
+            <Plus className="w-[20px] h-[20px] stroke-[2.25]" />
+          </button>
+        </div>
       </div>
 
       {/* GSTIN */}
@@ -152,7 +253,6 @@ export default function DealerMasterForm({
           onChange={(e) =>
             onChange({ ...formData, gstin: e.target.value.toUpperCase() })
           }
-          placeholder=""
           className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] font-mono tracking-wide focus:outline-none focus:border-[#2B73C7] transition-colors"
         />
       </div>
@@ -264,7 +364,9 @@ export default function DealerMasterForm({
               const parsed = parseFloat(raw);
               onChange({
                 ...formData,
-                openingOutstanding: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                openingOutstanding: Number.isNaN(parsed)
+                  ? 0
+                  : Math.max(0, parsed),
               });
             }}
             onBlur={() => {
@@ -309,7 +411,6 @@ export default function DealerMasterForm({
             onChange={(e) =>
               onChange({ ...formData, shopLatLong: e.target.value })
             }
-            placeholder=""
             className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none"
           />
           <button
@@ -370,42 +471,24 @@ export default function DealerMasterForm({
         </div>
       </div>
 
-      {/* Shop_Phone & City (compact trailing fields) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-        <div>
-          <label
-            htmlFor="field-contact-phone"
-            className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
-          >
-            Shop_Phone
-          </label>
-          <input
-            id="field-contact-phone"
-            type="tel"
-            value={formData.contactPhone}
-            onChange={(e) =>
-              onChange({ ...formData, contactPhone: e.target.value })
-            }
-            placeholder="10-digit mobile"
-            className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] tabular-nums placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="field-city"
-            className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
-          >
-            City
-          </label>
-          <input
-            id="field-city"
-            type="text"
-            value={formData.city}
-            onChange={(e) => onChange({ ...formData, city: e.target.value })}
-            placeholder="e.g. Indore"
-            className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors"
-          />
-        </div>
+      {/* Phone_Number */}
+      <div>
+        <label
+          htmlFor="field-contact-phone"
+          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+        >
+          Phone_Number
+        </label>
+        <input
+          id="field-contact-phone"
+          type="tel"
+          value={formData.contactPhone}
+          onChange={(e) =>
+            onChange({ ...formData, contactPhone: e.target.value })
+          }
+          placeholder="10-digit mobile"
+          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] tabular-nums placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors"
+        />
       </div>
     </div>
   );
