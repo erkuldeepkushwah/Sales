@@ -57,6 +57,7 @@ export interface CallLogRecord {
   callId: string;
   visitDate: string; // ISO date string
   tourRouteName: string;
+  stateCode?: string;
   shopName: string;
   salesmanName: string;
   cityDistrict: string;
@@ -72,6 +73,9 @@ export interface CallLogRecord {
   callNotes: string;
   nextAction: string;
   gpsLocation: string;
+  shopPhoto?: string; // Compressed JPEG data URL, stored with the D1 call record
+  remarks?: string;
+  dispatchSent?: string;
   createdAt: string;
 }
 

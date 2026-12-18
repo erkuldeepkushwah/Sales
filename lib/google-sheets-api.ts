@@ -35,6 +35,7 @@ export const CALL_HEADERS = [
   'Tour_Route_Name',
   'Salesman_Name',
   'Shop_Name',
+  'State_Code',
   'City_District',
   'Dealer_Type',
   'Buyer_Category',
@@ -48,6 +49,8 @@ export const CALL_HEADERS = [
   'Comments',
   'Next_Action',
   'Geo_Location',
+  'Remarks',
+  'Dispatch_Sent',
   'Created_At',
 ];
 
@@ -281,6 +284,7 @@ export async function readAllFromSpreadsheet(
       tourRouteName: r.Tour_Route_Name || r.tourRouteName || '',
       salesmanName: r.Salesman_Name || r.salesmanName || '',
       shopName: r.Shop_Name || r.shopName || '',
+      stateCode: r.State_Code || r.stateCode || '',
       cityDistrict: r.City_District || r.cityDistrict || '',
       dealerType: r.Dealer_Type || r.dealerType || '',
       buyerCategory: r.Buyer_Category || r.buyerCategory || '',
@@ -300,6 +304,8 @@ export async function readAllFromSpreadsheet(
       callNotes: r.Comments || r.callNotes || '',
       nextAction: r.Next_Action || r.nextAction || '',
       gpsLocation: r.Geo_Location || r.gpsLocation || '',
+      remarks: r.Remarks || r.remarks || '',
+      dispatchSent: r.Dispatch_Sent || r.dispatchSent || '',
       createdAt: r.Created_At || r.createdAt || new Date().toISOString(),
     }));
 
@@ -350,6 +356,7 @@ function callToValues(c: CallLogRecord): (string | number)[] {
     c.tourRouteName,
     c.salesmanName,
     c.shopName,
+    c.stateCode || '',
     c.cityDistrict,
     c.dealerType,
     c.buyerCategory,
@@ -363,6 +370,8 @@ function callToValues(c: CallLogRecord): (string | number)[] {
     c.callNotes,
     c.nextAction,
     c.gpsLocation,
+    c.remarks || '',
+    c.dispatchSent || '',
     c.createdAt,
   ];
 }

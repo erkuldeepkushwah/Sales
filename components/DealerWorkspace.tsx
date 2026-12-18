@@ -201,8 +201,9 @@ function createBlankCallLog(): CallLogRecord {
   return {
     id: '',
     callId: generateShortId(),
-    visitDate: '2026-12-17',
+    visitDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
     tourRouteName: '',
+    stateCode: '',
     shopName: '',
     salesmanName: '',
     cityDistrict: '',
@@ -218,6 +219,9 @@ function createBlankCallLog(): CallLogRecord {
     callNotes: '',
     nextAction: '',
     gpsLocation: '',
+    shopPhoto: '',
+    remarks: '',
+    dispatchSent: '',
     createdAt: new Date().toISOString(),
   };
 }
@@ -439,7 +443,12 @@ export default function DealerWorkspace() {
         setCities((prev) => Array.from(new Set([...sheetCities, ...prev])));
       }
       if (data.callLogs.length > 0) {
-        setCallLogs(data.callLogs);
+        setCallLogs((previous) => data.callLogs.map((call) => ({
+          ...call,
+          shopPhoto: call.shopPhoto || previous.find((saved) =>
+            saved.callId === call.callId && saved.shopName === call.shopName
+          )?.shopPhoto || '',
+        })));
       }
       if (data.expenses.length > 0) {
         setExpenses(data.expenses);
@@ -793,13 +802,14 @@ export default function DealerWorkspace() {
       let savedCall: CallLogRecord;
       let nextCalls: CallLogRecord[];
       if (editingCallId) {
-        savedCall = { ...callForm, id: editingCallId };
+        savedCall = { ...callForm, stateCode: callStateCode, id: editingCallId };
         nextCalls = callLogs.map((c) =>
           c.id === editingCallId ? savedCall : c
         );
       } else {
         savedCall = {
           ...callForm,
+          stateCode: callStateCode,
           id: `call-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
@@ -936,6 +946,7 @@ export default function DealerWorkspace() {
 
   const handleSelectCallLog = (call: CallLogRecord) => {
     setCallForm({ ...call });
+    setCallStateCode(call.stateCode || '');
     setEditingCallId(call.id);
     setCallErrors({});
     setActiveForm('call');
