@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Briefcase,
   CheckCircle2,
+  FileSpreadsheet,
   List,
   Menu,
   MessageSquare,
@@ -34,11 +35,44 @@ import {
   SEED_EXPENSES,
   generateShortId,
 } from '@/lib/seed-data';
+import type { User } from 'firebase/auth';
 import DealerMasterForm from './DealerMasterForm';
 import CallLogForm from './CallLogForm';
 import ExpenseForm from './ExpenseForm';
 import SelectionModal from './SelectionModal';
 import AppListViews from './AppListViews';
+import GoogleSheetModal from './GoogleSheetModal';
+import ConfirmDialog from './ConfirmDialog';
+import {
+  GOOGLE_SHEET_URL_STORAGE_KEY,
+  fetchAllFromGoogleSheet,
+  postToGoogleSheet,
+  saveConfiguredSheetUrl,
+} from '@/lib/google-sheets';
+import {
+  clearCachedToken,
+  googleSignIn,
+  initAuth,
+  logoutGoogle,
+} from '@/lib/google-auth';
+import {
+  CALL_HEADERS,
+  DEALER_HEADERS,
+  DriveSpreadsheetFile,
+  EXPENSE_HEADERS,
+  SHEET_TABS,
+  SPREADSHEET_ID_STORAGE_KEY,
+  SPREADSHEET_NAME_STORAGE_KEY,
+  SheetsAuthError,
+  callToValues,
+  createDealerSpreadsheet,
+  dealerToValues,
+  expenseToValues,
+  listUserSpreadsheets,
+  readAllFromSpreadsheet,
+  writeAllToSpreadsheet,
+  writeTabToSpreadsheet,
+} from '@/lib/google-sheets-api';
 
 const STORAGE_KEYS = {
   DEALERS: 'dealer_master_records_v2',
@@ -252,22 +286,286 @@ export default function DealerWorkspace() {
     'shop' | 'salesman' | 'outcome' | 'payment' | 'city' | null
   >(null);
 
+  const [sheetUrl, setSheetUrl] = useLocalStorageState<string>(
+    GOOGLE_SHEET_URL_STORAGE_KEY,
+    (process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL || '').trim()
+  );
+  const [selectedSpreadsheetId, setSelectedSpreadsheetId] =
+    useLocalStorageState<string>(SPREADSHEET_ID_STORAGE_KEY, '');
+  const [selectedSpreadsheetName, setSelectedSpreadsheetName] =
+    useLocalStorageState<string>(SPREADSHEET_NAME_STORAGE_KEY, '');
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+
+  // In-memory OAuth state (tokens never stored in localStorage/sessionStorage)
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [spreadsheets, setSpreadsheets] = useState<DriveSpreadsheetFile[]>([]);
+  const [loadingSheets, setLoadingSheets] = useState(false);
+
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    action: () => Promise<void>;
+  } | null>(null);
+
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string) => {
     setToast(message);
     setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 2600);
+    }, 2800);
+  }, []);
+
+  const handleSheetsError = useCallback(
+    (err: unknown, fallbackMessage: string) => {
+      if (err instanceof SheetsAuthError) {
+        clearCachedToken();
+        setGoogleToken(null);
+        setAuthNotice('Google session expired. Please sign in again.');
+        setSheetModalOpen(true);
+        showToast('Google session expired — sign in again.');
+        return;
+      }
+      showToast(err instanceof Error ? err.message : fallbackMessage);
+    },
+    [showToast]
+  );
+
+  React.useEffect(() => {
+    const unsub = initAuth(
+      (user, token) => {
+        setGoogleUser(user);
+        setGoogleToken(token);
+        setAuthNotice(null);
+      },
+      (user) => {
+        setGoogleUser(user);
+        setGoogleToken(null);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  const applySheetSnapshot = useCallback(
+    (data: {
+      dealers: DealerRecord[];
+      callLogs: CallLogRecord[];
+      expenses: ExpenseRecord[];
+    }) => {
+      if (data.dealers.length > 0) {
+        setDealers(data.dealers);
+        const sheetShops = data.dealers.map((d) => d.shopName).filter(Boolean);
+        setShops((prev) => Array.from(new Set([...sheetShops, ...prev])));
+        const sheetCities = data.dealers
+          .map((d) => d.cityDistrict.toUpperCase())
+          .filter(Boolean);
+        setCities((prev) => Array.from(new Set([...sheetCities, ...prev])));
+      }
+      if (data.callLogs.length > 0) {
+        setCallLogs(data.callLogs);
+      }
+      if (data.expenses.length > 0) {
+        setExpenses(data.expenses);
+      }
+    },
+    [setDealers, setShops, setCities, setCallLogs, setExpenses]
+  );
+
+  React.useEffect(() => {
+    const activeUrl = sheetUrl.trim();
+    if (!activeUrl) return;
+    let cancelled = false;
+    fetchAllFromGoogleSheet(activeUrl)
+      .then((data) => {
+        if (!cancelled) {
+          applySheetSnapshot(data);
+        }
+      })
+      .catch(() => {
+        // Keep cached local records if sheet is temporarily unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetUrl, applySheetSnapshot]);
+
+  const refreshSpreadsheets = useCallback(
+    async (tokenOverride?: string) => {
+      const token = tokenOverride || googleToken;
+      if (!token) return;
+      setLoadingSheets(true);
+      try {
+        const files = await listUserSpreadsheets(token);
+        setSpreadsheets(files);
+      } catch (err) {
+        handleSheetsError(err, 'Could not load Google Spreadsheets.');
+      } finally {
+        setLoadingSheets(false);
+      }
+    },
+    [googleToken, handleSheetsError]
+  );
+
+  const handleSignInGoogle = async () => {
+    setIsSigningIn(true);
+    setAuthNotice(null);
+    try {
+      const res = await googleSignIn();
+      if (!res) return;
+      setGoogleUser(res.user);
+      setGoogleToken(res.accessToken);
+      await refreshSpreadsheets(res.accessToken);
+      if (selectedSpreadsheetId) {
+        try {
+          const snap = await readAllFromSpreadsheet(
+            res.accessToken,
+            selectedSpreadsheetId
+          );
+          applySheetSnapshot(snap);
+          showToast(`Synced with "${snap.title}"`);
+        } catch (err) {
+          handleSheetsError(err, 'Connected Google account.');
+        }
+      } else {
+        showToast('Signed in with Google.');
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Google sign-in failed.';
+      setAuthNotice(msg);
+    } finally {
+      setIsSigningIn(false);
+    }
   };
 
-  const handleSync = () => {
+  const handleSignOutGoogle = async () => {
+    await logoutGoogle();
+    setGoogleUser(null);
+    setGoogleToken(null);
+    setSpreadsheets([]);
+    showToast('Signed out of Google Account.');
+  };
+
+  const handleSelectSpreadsheet = async (sheet: DriveSpreadsheetFile) => {
+    if (!googleToken) return;
+    try {
+      const snap = await readAllFromSpreadsheet(googleToken, sheet.id);
+      setSelectedSpreadsheetId(sheet.id);
+      setSelectedSpreadsheetName(snap.title || sheet.name);
+      const hasSheetRows =
+        snap.dealers.length > 0 ||
+        snap.callLogs.length > 0 ||
+        snap.expenses.length > 0;
+      if (hasSheetRows) {
+        applySheetSnapshot(snap);
+        showToast(`Loaded "${snap.title || sheet.name}"`);
+      } else {
+        setSheetModalOpen(false);
+        setPendingConfirm({
+          title: 'Initialize Empty Google Sheet?',
+          message: `"${snap.title || sheet.name}" has no CRM records yet. Push your current Dealers, Daily Visits, and Expenses to this Google Sheet?`,
+          confirmLabel: 'Push Records',
+          action: async () => {
+            await writeAllToSpreadsheet(
+              googleToken,
+              sheet.id,
+              dealers,
+              callLogs,
+              expenses
+            );
+            showToast(`Initialized "${snap.title || sheet.name}"`);
+          },
+        });
+      }
+    } catch (err) {
+      handleSheetsError(err, 'Could not connect to Google Sheet.');
+    }
+  };
+
+  const handleCreateSpreadsheet = async (title: string) => {
+    if (!googleToken) return;
+    try {
+      const created = await createDealerSpreadsheet(googleToken, title);
+      setSelectedSpreadsheetId(created.id);
+      setSelectedSpreadsheetName(created.name);
+      await refreshSpreadsheets(googleToken);
+      setSheetModalOpen(false);
+      setPendingConfirm({
+        title: 'Populate New Google Sheet?',
+        message: `Created "${created.name}". Push your current Dealers, Daily Visits, and Expenses to the new sheet now?`,
+        confirmLabel: 'Push Records',
+        action: async () => {
+          await writeAllToSpreadsheet(
+            googleToken,
+            created.id,
+            dealers,
+            callLogs,
+            expenses
+          );
+          showToast(`Saved records to "${created.name}"`);
+        },
+      });
+    } catch (err) {
+      handleSheetsError(err, 'Could not create Google Sheet.');
+    }
+  };
+
+  const handlePullFromGoogleApi = async () => {
+    if (!googleToken || !selectedSpreadsheetId) return;
+    try {
+      const snap = await readAllFromSpreadsheet(
+        googleToken,
+        selectedSpreadsheetId
+      );
+      applySheetSnapshot(snap);
+      showToast(`Synced from "${snap.title || selectedSpreadsheetName}"`);
+    } catch (err) {
+      handleSheetsError(err, 'Failed to read Google Sheet.');
+    }
+  };
+
+  const handleSync = async () => {
     setSyncing(true);
+    if (googleToken && selectedSpreadsheetId) {
+      try {
+        const snap = await readAllFromSpreadsheet(
+          googleToken,
+          selectedSpreadsheetId
+        );
+        applySheetSnapshot(snap);
+        showToast(`Synced with "${snap.title || selectedSpreadsheetName}"`);
+      } catch (err) {
+        handleSheetsError(err, 'Google Sheet sync failed — showing local records.');
+      } finally {
+        setSyncing(false);
+      }
+      return;
+    }
+
+    const activeUrl = sheetUrl.trim();
+    if (activeUrl) {
+      try {
+        const data = await fetchAllFromGoogleSheet(activeUrl);
+        applySheetSnapshot(data);
+        showToast('Synced with Google Sheet.');
+      } catch {
+        showToast('Sheet unreachable — showing local records.');
+      } finally {
+        setSyncing(false);
+      }
+      return;
+    }
+
     setTimeout(() => {
       setSyncing(false);
       showToast('Synced locally.');
-    }, 500);
+    }, 450);
   };
 
   const openNewFormForSection = (targetSection: PrimarySection) => {
@@ -345,29 +643,59 @@ export default function DealerWorkspace() {
         setCities((prev) => [cityTrimmed, ...prev]);
       }
 
+      let savedDealer: DealerRecord;
+      let nextDealers: DealerRecord[];
       if (editingDealerId) {
-        setDealers((prev) =>
-          prev.map((d) =>
-            d.id === editingDealerId
-              ? {
-                  ...dealerForm,
-                  cityDistrict: cityTrimmed || 'AGAR MALWA',
-                  id: editingDealerId,
-                  updatedAt: now,
-                }
-              : d
-          )
+        savedDealer = {
+          ...dealerForm,
+          cityDistrict: cityTrimmed || 'AGAR MALWA',
+          id: editingDealerId,
+          updatedAt: now,
+        };
+        nextDealers = dealers.map((d) =>
+          d.id === editingDealerId ? savedDealer : d
         );
-        showToast(`Updated ${shopTrimmed}`);
       } else {
-        const newDealer: DealerRecord = {
+        savedDealer = {
           ...dealerForm,
           cityDistrict: cityTrimmed || 'AGAR MALWA',
           id: `dlr-${Date.now()}`,
           updatedAt: now,
         };
-        setDealers((prev) => [newDealer, ...prev]);
-        showToast(`Saved ${shopTrimmed}`);
+        nextDealers = [savedDealer, ...dealers];
+      }
+      setDealers(nextDealers);
+
+      if (googleToken && selectedSpreadsheetId) {
+        const sheetName = selectedSpreadsheetName || 'Google Sheet';
+        showToast(`Saved ${shopTrimmed} locally`);
+        setPendingConfirm({
+          title: 'Sync Dealer to Google Sheet?',
+          message: `Write changes for "${shopTrimmed}" to "${sheetName}" (${SHEET_TABS.DEALERS} tab)?`,
+          confirmLabel: 'Sync to Sheet',
+          action: async () => {
+            await writeTabToSpreadsheet(
+              googleToken,
+              selectedSpreadsheetId,
+              SHEET_TABS.DEALERS,
+              DEALER_HEADERS,
+              nextDealers.map(dealerToValues)
+            );
+            showToast(`Synced ${shopTrimmed} to Google Sheet`);
+          },
+        });
+      } else if (sheetUrl.trim()) {
+        showToast(`Saving ${shopTrimmed} to Google Sheet...`);
+        void postToGoogleSheet(sheetUrl.trim(), {
+          action: 'upsertDealer',
+          record: savedDealer,
+        })
+          .then(() => showToast(`Saved ${shopTrimmed} to Google Sheet`))
+          .catch(() => showToast(`Saved ${shopTrimmed} locally (Sheet sync failed)`));
+      } else {
+        showToast(
+          editingDealerId ? `Updated ${shopTrimmed}` : `Saved ${shopTrimmed}`
+        );
       }
 
       setDealerForm(createBlankDealer());
@@ -391,21 +719,55 @@ export default function DealerWorkspace() {
       }
 
       setCallErrors({});
+      let savedCall: CallLogRecord;
+      let nextCalls: CallLogRecord[];
       if (editingCallId) {
-        setCallLogs((prev) =>
-          prev.map((c) =>
-            c.id === editingCallId ? { ...callForm, id: editingCallId } : c
-          )
+        savedCall = { ...callForm, id: editingCallId };
+        nextCalls = callLogs.map((c) =>
+          c.id === editingCallId ? savedCall : c
         );
-        showToast(`Updated visit for ${callForm.shopName}`);
       } else {
-        const newCall: CallLogRecord = {
+        savedCall = {
           ...callForm,
           id: `call-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
-        setCallLogs((prev) => [newCall, ...prev]);
-        showToast(`Saved call log: ${callForm.callOutcome}`);
+        nextCalls = [savedCall, ...callLogs];
+      }
+      setCallLogs(nextCalls);
+
+      if (googleToken && selectedSpreadsheetId) {
+        const sheetName = selectedSpreadsheetName || 'Google Sheet';
+        showToast(`Saved visit locally`);
+        setPendingConfirm({
+          title: 'Sync Visit to Google Sheet?',
+          message: `Write call log for "${callForm.shopName}" to "${sheetName}" (${SHEET_TABS.CALLS} tab)?`,
+          confirmLabel: 'Sync to Sheet',
+          action: async () => {
+            await writeTabToSpreadsheet(
+              googleToken,
+              selectedSpreadsheetId,
+              SHEET_TABS.CALLS,
+              CALL_HEADERS,
+              nextCalls.map(callToValues)
+            );
+            showToast(`Synced to Google Sheet: ${callForm.callOutcome}`);
+          },
+        });
+      } else if (sheetUrl.trim()) {
+        showToast('Saving call log to Google Sheet...');
+        void postToGoogleSheet(sheetUrl.trim(), {
+          action: 'upsertCall',
+          record: { ...savedCall, stateCode: callStateCode },
+        })
+          .then(() => showToast(`Saved to Google Sheet: ${callForm.callOutcome}`))
+          .catch(() => showToast('Saved locally (Sheet sync failed)'));
+      } else {
+        showToast(
+          editingCallId
+            ? `Updated visit for ${callForm.shopName}`
+            : `Saved call log: ${callForm.callOutcome}`
+        );
       }
 
       setCallForm(createBlankCallLog());
@@ -432,8 +794,44 @@ export default function DealerWorkspace() {
         id: `exp-${Date.now()}`,
         createdAt: new Date().toISOString(),
       };
-      setExpenses((prev) => [newExp, ...prev]);
-      showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)}`);
+      const nextExpenses = [newExp, ...expenses];
+      setExpenses(nextExpenses);
+
+      if (googleToken && selectedSpreadsheetId) {
+        const sheetName = selectedSpreadsheetName || 'Google Sheet';
+        showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} locally`);
+        setPendingConfirm({
+          title: 'Sync Expense to Google Sheet?',
+          message: `Write expense ₹${expenseForm.amount.toFixed(2)} to "${sheetName}" (${SHEET_TABS.EXPENSES} tab)?`,
+          confirmLabel: 'Sync to Sheet',
+          action: async () => {
+            await writeTabToSpreadsheet(
+              googleToken,
+              selectedSpreadsheetId,
+              SHEET_TABS.EXPENSES,
+              EXPENSE_HEADERS,
+              nextExpenses.map(expenseToValues)
+            );
+            showToast(
+              `Synced expense ₹${expenseForm.amount.toFixed(2)} to Google Sheet`
+            );
+          },
+        });
+      } else if (sheetUrl.trim()) {
+        void postToGoogleSheet(sheetUrl.trim(), {
+          action: 'upsertExpense',
+          record: newExp,
+        })
+          .then(() =>
+            showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} to Google Sheet`)
+          )
+          .catch(() =>
+            showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} locally`)
+          );
+      } else {
+        showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)}`);
+      }
+
       setExpenseForm(createBlankExpense());
       setSection('expenses');
       setMobileScreen('list');
@@ -643,11 +1041,67 @@ export default function DealerWorkspace() {
             onQuickLogCall={handleQuickLogCall}
             onSelectCallLog={handleSelectCallLog}
             onDeleteCallLog={(id) => {
+              if (googleToken && selectedSpreadsheetId) {
+                const target = callLogs.find((c) => c.id === id);
+                setPendingConfirm({
+                  title: 'Delete Visit from Google Sheet?',
+                  message: `Remove visit for "${target?.shopName || 'this dealer'}" from both local records and "${selectedSpreadsheetName || 'Google Sheet'}"?`,
+                  confirmLabel: 'Delete',
+                  destructive: true,
+                  action: async () => {
+                    const nextCalls = callLogs.filter((c) => c.id !== id);
+                    setCallLogs(nextCalls);
+                    await writeTabToSpreadsheet(
+                      googleToken,
+                      selectedSpreadsheetId,
+                      SHEET_TABS.CALLS,
+                      CALL_HEADERS,
+                      nextCalls.map(callToValues)
+                    );
+                    showToast('Call log deleted from Google Sheet.');
+                  },
+                });
+                return;
+              }
               setCallLogs((prev) => prev.filter((c) => c.id !== id));
+              if (sheetUrl.trim()) {
+                void postToGoogleSheet(sheetUrl.trim(), {
+                  action: 'deleteCall',
+                  id,
+                }).catch(() => {});
+              }
               showToast('Call log removed.');
             }}
             onDeleteExpense={(id) => {
+              if (googleToken && selectedSpreadsheetId) {
+                const target = expenses.find((e) => e.id === id);
+                setPendingConfirm({
+                  title: 'Delete Expense from Google Sheet?',
+                  message: `Remove expense (${target?.category || 'Entry'} ₹${target?.amount ?? 0}) from both local records and "${selectedSpreadsheetName || 'Google Sheet'}"?`,
+                  confirmLabel: 'Delete',
+                  destructive: true,
+                  action: async () => {
+                    const nextExpenses = expenses.filter((e) => e.id !== id);
+                    setExpenses(nextExpenses);
+                    await writeTabToSpreadsheet(
+                      googleToken,
+                      selectedSpreadsheetId,
+                      SHEET_TABS.EXPENSES,
+                      EXPENSE_HEADERS,
+                      nextExpenses.map(expenseToValues)
+                    );
+                    showToast('Expense deleted from Google Sheet.');
+                  },
+                });
+                return;
+              }
               setExpenses((prev) => prev.filter((e) => e.id !== id));
+              if (sheetUrl.trim()) {
+                void postToGoogleSheet(sheetUrl.trim(), {
+                  action: 'deleteExpense',
+                  id,
+                }).catch(() => {});
+              }
               showToast('Expense removed.');
             }}
             onNotify={showToast}
@@ -868,6 +1322,27 @@ export default function DealerWorkspace() {
                       <Plus className="w-5 h-5 text-[#2B73C7]" />
                       <span>3 Daily Call Log Form</span>
                     </button>
+
+                    <div className="my-2 border-t border-[#E5E7EB]" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setSheetModalOpen(true);
+                      }}
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-[15px] text-[#202124] hover:bg-[#F8F9FA]"
+                    >
+                      <span className="flex items-center gap-4">
+                        <FileSpreadsheet className="w-5 h-5 text-[#188038]" />
+                        <span>Google Sheet Sync</span>
+                      </span>
+                      <span className="text-[12px] text-[#5F6368]">
+                        {(googleToken && selectedSpreadsheetId) || sheetUrl
+                          ? 'Connected'
+                          : 'Setup'}
+                      </span>
+                    </button>
                   </div>
                 </motion.aside>
               </motion.div>
@@ -1071,6 +1546,94 @@ export default function DealerWorkspace() {
         }
         onConfirm={handleModalConfirm}
         onClose={() => setActiveModal(null)}
+      />
+
+      {/* Google Sheet Integration Modal (Google OAuth + Sheets API & Apps Script URL) */}
+      <GoogleSheetModal
+        isOpen={sheetModalOpen}
+        onClose={() => setSheetModalOpen(false)}
+        googleUser={googleUser}
+        googleToken={googleToken}
+        isSigningIn={isSigningIn}
+        authNotice={authNotice}
+        spreadsheets={spreadsheets}
+        loadingSheets={loadingSheets}
+        selectedSpreadsheetId={selectedSpreadsheetId}
+        selectedSpreadsheetName={selectedSpreadsheetName}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOutGoogle={handleSignOutGoogle}
+        onRefreshSpreadsheets={() => refreshSpreadsheets()}
+        onSelectSpreadsheet={handleSelectSpreadsheet}
+        onCreateSpreadsheet={handleCreateSpreadsheet}
+        onPullFromGoogleApi={handlePullFromGoogleApi}
+        onRequestPushToGoogleApi={() => {
+          if (!googleToken || !selectedSpreadsheetId) return;
+          setPendingConfirm({
+            title: 'Push All Local Data to Google Sheet?',
+            message: `This will overwrite the ${SHEET_TABS.DEALERS}, ${SHEET_TABS.CALLS}, and ${SHEET_TABS.EXPENSES} tabs in "${selectedSpreadsheetName || 'Google Sheet'}" with your local records.`,
+            confirmLabel: 'Overwrite Sheet',
+            destructive: true,
+            action: async () => {
+              await writeAllToSpreadsheet(
+                googleToken,
+                selectedSpreadsheetId,
+                dealers,
+                callLogs,
+                expenses
+              );
+              showToast(
+                `Uploaded all records to "${selectedSpreadsheetName || 'Google Sheet'}"`
+              );
+            },
+          });
+        }}
+        onDisconnectSpreadsheet={() => {
+          setSelectedSpreadsheetId('');
+          setSelectedSpreadsheetName('');
+          showToast('Spreadsheet unselected.');
+        }}
+        currentWebhookUrl={sheetUrl}
+        onSaveAndPullWebhook={async (url) => {
+          const data = await fetchAllFromGoogleSheet(url);
+          saveConfiguredSheetUrl(url);
+          setSheetUrl(url);
+          applySheetSnapshot(data);
+          showToast('Connected and synced with Google Sheet.');
+        }}
+        onPushAllWebhook={async (url) => {
+          await postToGoogleSheet(url, {
+            action: 'syncAll',
+            dealers,
+            callLogs,
+            expenses,
+          });
+          saveConfiguredSheetUrl(url);
+          setSheetUrl(url);
+          showToast('Uploaded all local records to Google Sheet.');
+        }}
+        onDisconnectWebhook={() => {
+          saveConfiguredSheetUrl('');
+          setSheetUrl('');
+          showToast('Google Sheet URL disconnected.');
+        }}
+      />
+
+      {/* Explicit Confirmation Dialog before Google Sheet API Mutations / Deletions */}
+      <ConfirmDialog
+        isOpen={pendingConfirm !== null}
+        title={pendingConfirm?.title || ''}
+        message={pendingConfirm?.message || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        destructive={pendingConfirm?.destructive}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const task = pendingConfirm;
+          setPendingConfirm(null);
+          if (!task) return;
+          void task.action().catch((err) => {
+            handleSheetsError(err, 'Google Sheet update failed.');
+          });
+        }}
       />
 
       {/* Toast Notification */}
