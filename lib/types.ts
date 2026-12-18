@@ -86,6 +86,14 @@ export interface ExpenseRecord {
   category: ExpenseCategory;
   amount: number;
   expenseDate: string;
+  tourRouteName?: string;
+  stateCode?: string;
+  odoStartKm?: number | null;
+  odoEndKm?: number | null;
+  fuelExpense?: number;
+  hotelFoodExpense?: number;
+  odoBillPhoto?: string;
+  gpsCheckIn?: string;
   remarks: string;
   createdAt: string;
 }

@@ -28,7 +28,9 @@ const HEADERS = {
   ],
   EXPENSES: [
     'id', 'Expense_ID', 'Salesman_Name', 'Expense_Category',
-    'Amount', 'Expense_Date', 'Remarks', 'Created_At'
+    'Amount', 'Expense_Date', 'Tour_Route_Name', 'State_Code',
+    'Odo_Start_KM', 'Odo_End_KM', 'Fuel_Expense', 'Hotel_Food_Expense',
+    'GPS_CheckIn', 'Remarks', 'Created_At'
   ],
 };
 
@@ -124,7 +126,10 @@ function callToRow(c) {
 function expenseToRow(x) {
   return [
     x.id, x.expenseId, x.salesmanName, x.category,
-    Number(x.amount || 0), x.expenseDate, x.remarks, x.createdAt
+    Number(x.amount || 0), x.expenseDate, x.tourRouteName || '',
+    x.stateCode || '', x.odoStartKm ?? '', x.odoEndKm ?? '',
+    Number(x.fuelExpense || 0), Number(x.hotelFoodExpense || 0),
+    x.gpsCheckIn || '', x.remarks, x.createdAt
   ];
 }
 
@@ -281,6 +286,13 @@ function mapRawExpense(row: Record<string, unknown>): ExpenseRecord {
     ) as ExpenseRecord['category'],
     amount: Number(row.Amount ?? row.amount ?? 0),
     expenseDate: String(row.Expense_Date ?? row.expenseDate ?? ''),
+    tourRouteName: String(row.Tour_Route_Name ?? row.tourRouteName ?? ''),
+    stateCode: String(row.State_Code ?? row.stateCode ?? ''),
+    odoStartKm: row.Odo_Start_KM == null || row.Odo_Start_KM === '' ? null : Number(row.Odo_Start_KM),
+    odoEndKm: row.Odo_End_KM == null || row.Odo_End_KM === '' ? null : Number(row.Odo_End_KM),
+    fuelExpense: Number(row.Fuel_Expense ?? row.fuelExpense ?? 0),
+    hotelFoodExpense: Number(row.Hotel_Food_Expense ?? row.hotelFoodExpense ?? 0),
+    gpsCheckIn: String(row.GPS_CheckIn ?? row.gpsCheckIn ?? ''),
     remarks: String(row.Remarks ?? row.remarks ?? ''),
     createdAt: String(row.Created_At ?? row.createdAt ?? new Date().toISOString()),
   };

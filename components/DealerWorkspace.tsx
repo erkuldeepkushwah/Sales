@@ -234,6 +234,14 @@ function createBlankExpense(): ExpenseRecord {
     category: '',
     amount: 0.0,
     expenseDate: DEFAULT_VISIT_ISO,
+    tourRouteName: '',
+    stateCode: '',
+    odoStartKm: null,
+    odoEndKm: null,
+    fuelExpense: 0,
+    hotelFoodExpense: 0,
+    odoBillPhoto: '',
+    gpsCheckIn: '',
     remarks: '',
     createdAt: new Date().toISOString(),
   };
@@ -451,7 +459,12 @@ export default function DealerWorkspace() {
         })));
       }
       if (data.expenses.length > 0) {
-        setExpenses(data.expenses);
+        setExpenses((previous) => data.expenses.map((expense) => ({
+          ...expense,
+          odoBillPhoto: expense.odoBillPhoto || previous.find((saved) =>
+            saved.expenseId === expense.expenseId
+          )?.odoBillPhoto || '',
+        })));
       }
     },
     [setDealers, setShops, setCities, setCallLogs, setExpenses]
@@ -866,6 +879,10 @@ export default function DealerWorkspace() {
       if (Object.keys(nextErrors).length > 0) {
         setExpenseErrors(nextErrors);
         showToast('Select Salesman_Name and enter Amount.');
+        return;
+      }
+      if (expenseForm.odoStartKm != null && expenseForm.odoEndKm != null && expenseForm.odoEndKm < expenseForm.odoStartKm) {
+        showToast('Odo_End_KM must be at least Odo_Start_KM.');
         return;
       }
 
@@ -1544,6 +1561,7 @@ export default function DealerWorkspace() {
                 formData={expenseForm}
                 onChange={setExpenseForm}
                 onOpenSalesmanPicker={() => setActiveModal('salesman')}
+                onNotify={showToast}
                 validationErrors={expenseErrors}
               />
             )}
