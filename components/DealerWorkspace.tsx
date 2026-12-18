@@ -83,6 +83,8 @@ const STORAGE_KEYS = {
   CITIES: 'dealer_cities_catalog_v2',
 };
 
+const D1_STORAGE_KEYS = new Set(Object.values(STORAGE_KEYS));
+
 const rawCache = new Map<string, string | null>();
 const parsedCache = new Map<string, unknown>();
 
@@ -153,6 +155,17 @@ function useLocalStorageState<T>(
         window.dispatchEvent(
           new CustomEvent('local-store-change', { detail: key })
         );
+        if (D1_STORAGE_KEYS.has(key)) {
+          void fetch('/api/data', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, value: next }),
+          }).then((response) => {
+            if (!response.ok) throw new Error('D1 save failed');
+          }).catch(() => {
+            window.dispatchEvent(new CustomEvent('d1-sync-error'));
+          });
+        }
       } catch {
         // Ignore storage quota errors
       }
@@ -320,6 +333,64 @@ export default function DealerWorkspace() {
     setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    const localSnapshot: Record<string, unknown> = {
+      [STORAGE_KEYS.DEALERS]: dealers,
+      [STORAGE_KEYS.CALL_LOGS]: callLogs,
+      [STORAGE_KEYS.EXPENSES]: expenses,
+      [STORAGE_KEYS.SHOPS]: shops,
+      [STORAGE_KEYS.SALESMEN]: salesmen,
+      [STORAGE_KEYS.CITIES]: cities,
+    };
+
+    const hydrateFromD1 = async () => {
+      const response = await fetch('/api/data', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not load Cloudflare D1 data.');
+      const result = (await response.json()) as { data?: Record<string, unknown> };
+      const serverData = result.data || {};
+
+      for (const key of Object.values(STORAGE_KEYS)) {
+        if (!active) return;
+        let value = serverData[key];
+        if (Object.prototype.hasOwnProperty.call(serverData, key)) {
+          const serialized = JSON.stringify(value);
+          window.localStorage.setItem(key, serialized);
+          rawCache.set(key, serialized);
+          parsedCache.set(key, value);
+          window.dispatchEvent(new CustomEvent('local-store-change', { detail: key }));
+        } else {
+          const raw = window.localStorage.getItem(key);
+          if (raw !== null) {
+            try {
+              value = JSON.parse(raw);
+            } catch {
+              value = localSnapshot[key];
+            }
+          } else {
+            value = localSnapshot[key];
+          }
+          const saveResponse = await fetch('/api/data', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, value }),
+          });
+          if (!saveResponse.ok) throw new Error('Could not initialize Cloudflare D1 data.');
+        }
+      }
+    };
+
+    void hydrateFromD1().catch(() => {
+      if (active) showToast('Cloudflare D1 sync failed. Check your connection.');
+    });
+    const handleD1Error = () => showToast('Cloudflare D1 save failed. Please retry.');
+    window.addEventListener('d1-sync-error', handleD1Error);
+    return () => {
+      active = false;
+      window.removeEventListener('d1-sync-error', handleD1Error);
+    };
   }, []);
 
   const handleSheetsError = useCallback(
