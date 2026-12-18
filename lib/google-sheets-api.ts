@@ -35,6 +35,7 @@ export const CALL_HEADERS = [
   'Tour_Route_Name',
   'Salesman_Name',
   'Shop_Name',
+  'State_Code',
   'City_District',
   'Dealer_Type',
   'Buyer_Category',
@@ -48,6 +49,8 @@ export const CALL_HEADERS = [
   'Comments',
   'Next_Action',
   'Geo_Location',
+  'Remarks',
+  'Dispatch_Sent',
   'Created_At',
 ];
 
@@ -58,6 +61,13 @@ export const EXPENSE_HEADERS = [
   'Expense_Category',
   'Amount',
   'Expense_Date',
+  'Tour_Route_Name',
+  'State_Code',
+  'Odo_Start_KM',
+  'Odo_End_KM',
+  'Fuel_Expense',
+  'Hotel_Food_Expense',
+  'GPS_CheckIn',
   'Remarks',
   'Created_At',
 ];
@@ -281,6 +291,7 @@ export async function readAllFromSpreadsheet(
       tourRouteName: r.Tour_Route_Name || r.tourRouteName || '',
       salesmanName: r.Salesman_Name || r.salesmanName || '',
       shopName: r.Shop_Name || r.shopName || '',
+      stateCode: r.State_Code || r.stateCode || '',
       cityDistrict: r.City_District || r.cityDistrict || '',
       dealerType: r.Dealer_Type || r.dealerType || '',
       buyerCategory: r.Buyer_Category || r.buyerCategory || '',
@@ -300,6 +311,8 @@ export async function readAllFromSpreadsheet(
       callNotes: r.Comments || r.callNotes || '',
       nextAction: r.Next_Action || r.nextAction || '',
       gpsLocation: r.Geo_Location || r.gpsLocation || '',
+      remarks: r.Remarks || r.remarks || '',
+      dispatchSent: r.Dispatch_Sent || r.dispatchSent || '',
       createdAt: r.Created_At || r.createdAt || new Date().toISOString(),
     }));
 
@@ -314,6 +327,13 @@ export async function readAllFromSpreadsheet(
         '') as ExpenseRecord['category'],
       amount: Number(r.Amount || r.amount || 0),
       expenseDate: r.Expense_Date || r.expenseDate || '',
+      tourRouteName: r.Tour_Route_Name || r.tourRouteName || '',
+      stateCode: r.State_Code || r.stateCode || '',
+      odoStartKm: r.Odo_Start_KM ? Number(r.Odo_Start_KM) : null,
+      odoEndKm: r.Odo_End_KM ? Number(r.Odo_End_KM) : null,
+      fuelExpense: Number(r.Fuel_Expense || r.fuelExpense || 0),
+      hotelFoodExpense: Number(r.Hotel_Food_Expense || r.hotelFoodExpense || 0),
+      gpsCheckIn: r.GPS_CheckIn || r.gpsCheckIn || '',
       remarks: r.Remarks || r.remarks || '',
       createdAt: r.Created_At || r.createdAt || new Date().toISOString(),
     }));
@@ -350,6 +370,7 @@ function callToValues(c: CallLogRecord): (string | number)[] {
     c.tourRouteName,
     c.salesmanName,
     c.shopName,
+    c.stateCode || '',
     c.cityDistrict,
     c.dealerType,
     c.buyerCategory,
@@ -363,6 +384,8 @@ function callToValues(c: CallLogRecord): (string | number)[] {
     c.callNotes,
     c.nextAction,
     c.gpsLocation,
+    c.remarks || '',
+    c.dispatchSent || '',
     c.createdAt,
   ];
 }
@@ -375,6 +398,13 @@ function expenseToValues(e: ExpenseRecord): (string | number)[] {
     e.category,
     Number(e.amount || 0),
     e.expenseDate,
+    e.tourRouteName || '',
+    e.stateCode || '',
+    e.odoStartKm ?? '',
+    e.odoEndKm ?? '',
+    e.fuelExpense || 0,
+    e.hotelFoodExpense || 0,
+    e.gpsCheckIn || '',
     e.remarks,
     e.createdAt,
   ];

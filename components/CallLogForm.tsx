@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
+import { Calendar, Camera, Image as ImageIcon, MapPin, Minus, Plus, Trash2 } from 'lucide-react';
 import { CallLogRecord } from '@/lib/types';
 import {
   formatAppSheetDate,
@@ -54,6 +54,49 @@ export default function CallLogForm({
 
   const visitDateRef = useRef<HTMLInputElement>(null);
   const followUpRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+
+  const handlePhoto = async (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify('Please select an image.');
+      return;
+    }
+    setProcessingPhoto(true);
+    try {
+      const photo = await new Promise<string>((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas unavailable'));
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          let data = canvas.toDataURL('image/jpeg', 0.7);
+          if (data.length > 180_000) data = canvas.toDataURL('image/jpeg', 0.4);
+          if (data.length > 180_000) return reject(new Error('Image too large'));
+          resolve(data);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Cannot read image'));
+        };
+        img.src = url;
+      });
+      onChange({ ...formData, shopPhoto: photo });
+      onNotify('Shop photo selected. Save the form to keep it.');
+    } catch {
+      onNotify('Could not process photo. Try a smaller image.');
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
 
   const displayedOrderValue = isEditingOrder
     ? orderInput
@@ -83,9 +126,7 @@ export default function CallLogForm({
 
   const handleCaptureLocation = () => {
     if (!navigator.geolocation) {
-      const fallback = '23.7118, 76.0154';
-      onChange({ ...formData, gpsLocation: fallback });
-      onNotify('Location captured from regional preset.');
+      onNotify('Location is unavailable on this device. Enter coordinates manually.');
       return;
     }
 
@@ -100,10 +141,8 @@ export default function CallLogForm({
         onNotify('GPS coordinates captured.');
       },
       () => {
-        const fallback = '23.7118, 76.0154';
-        onChange({ ...formData, gpsLocation: fallback });
         setLocating(false);
-        onNotify('Location permission blocked — filled regional coordinates.');
+        onNotify('Location permission was denied or timed out. Enter coordinates manually.');
       },
       { enableHighAccuracy: true, timeout: 5000 }
     );
@@ -408,7 +447,7 @@ export default function CallLogForm({
         </label>
         <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
           <span className="pl-3.5 pr-1.5 text-[15.5px] text-[#202124] select-none">
-            $
+            ₹
           </span>
           <input
             id="call-order-value"
@@ -471,7 +510,7 @@ export default function CallLogForm({
         </label>
         <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
           <span className="pl-3.5 pr-1.5 text-[15.5px] text-[#202124] select-none">
-            $
+            ₹
           </span>
           <input
             id="field-payment-collected"
@@ -684,6 +723,36 @@ export default function CallLogForm({
             />
           </button>
         </div>
+      </div>
+
+      <div>
+        <label className="block text-[14.5px] text-[#3C4043] mb-1.5">Shop_Photo</label>
+        <div className="flex gap-2">
+          <button type="button" disabled={processingPhoto} onClick={() => cameraRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2 disabled:opacity-50">
+            <Camera className="w-5 h-5" /> Camera
+          </button>
+          <button type="button" disabled={processingPhoto} onClick={() => galleryRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2 disabled:opacity-50">
+            <ImageIcon className="w-5 h-5" /> Gallery
+          </button>
+        </div>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take shop photo with camera" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={galleryRef} type="file" accept="image/*" className="sr-only" aria-label="Choose shop photo from gallery" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        {formData.shopPhoto && (
+          <div className="mt-2 relative w-fit">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={formData.shopPhoto} alt="Selected shop" className="h-32 max-w-full rounded object-cover" />
+            <button type="button" aria-label="Remove shop photo" onClick={() => onChange({ ...formData, shopPhoto: '' })} className="absolute top-1 right-1 p-1 rounded bg-white text-[#D93025]"><Trash2 className="w-4 h-4" /></button>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label htmlFor="call-remarks" className="block text-[14.5px] text-[#3C4043] mb-1.5">Remarks</label>
+        <textarea id="call-remarks" rows={2} value={formData.remarks || ''} onChange={(e) => onChange({ ...formData, remarks: e.target.value })} className="w-full px-3.5 py-2.5 border border-[#C4C7CC] rounded-[4px] resize-none" />
+      </div>
+      <div>
+        <label htmlFor="call-dispatch" className="block text-[14.5px] text-[#3C4043] mb-1.5">Dispatch_Sent</label>
+        <input id="call-dispatch" type="text" value={formData.dispatchSent || ''} onChange={(e) => onChange({ ...formData, dispatchSent: e.target.value })} className="w-full h-[48px] px-3.5 border border-[#C4C7CC] rounded-[4px]" />
       </div>
     </div>
   );

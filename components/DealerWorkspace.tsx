@@ -201,8 +201,9 @@ function createBlankCallLog(): CallLogRecord {
   return {
     id: '',
     callId: generateShortId(),
-    visitDate: '2026-12-17',
+    visitDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
     tourRouteName: '',
+    stateCode: '',
     shopName: '',
     salesmanName: '',
     cityDistrict: '',
@@ -218,6 +219,9 @@ function createBlankCallLog(): CallLogRecord {
     callNotes: '',
     nextAction: '',
     gpsLocation: '',
+    shopPhoto: '',
+    remarks: '',
+    dispatchSent: '',
     createdAt: new Date().toISOString(),
   };
 }
@@ -230,6 +234,14 @@ function createBlankExpense(): ExpenseRecord {
     category: '',
     amount: 0.0,
     expenseDate: DEFAULT_VISIT_ISO,
+    tourRouteName: '',
+    stateCode: '',
+    odoStartKm: null,
+    odoEndKm: null,
+    fuelExpense: 0,
+    hotelFoodExpense: 0,
+    odoBillPhoto: '',
+    gpsCheckIn: '',
     remarks: '',
     createdAt: new Date().toISOString(),
   };
@@ -439,10 +451,20 @@ export default function DealerWorkspace() {
         setCities((prev) => Array.from(new Set([...sheetCities, ...prev])));
       }
       if (data.callLogs.length > 0) {
-        setCallLogs(data.callLogs);
+        setCallLogs((previous) => data.callLogs.map((call) => ({
+          ...call,
+          shopPhoto: call.shopPhoto || previous.find((saved) =>
+            saved.callId === call.callId && saved.shopName === call.shopName
+          )?.shopPhoto || '',
+        })));
       }
       if (data.expenses.length > 0) {
-        setExpenses(data.expenses);
+        setExpenses((previous) => data.expenses.map((expense) => ({
+          ...expense,
+          odoBillPhoto: expense.odoBillPhoto || previous.find((saved) =>
+            saved.expenseId === expense.expenseId
+          )?.odoBillPhoto || '',
+        })));
       }
     },
     [setDealers, setShops, setCities, setCallLogs, setExpenses]
@@ -793,13 +815,14 @@ export default function DealerWorkspace() {
       let savedCall: CallLogRecord;
       let nextCalls: CallLogRecord[];
       if (editingCallId) {
-        savedCall = { ...callForm, id: editingCallId };
+        savedCall = { ...callForm, stateCode: callStateCode, id: editingCallId };
         nextCalls = callLogs.map((c) =>
           c.id === editingCallId ? savedCall : c
         );
       } else {
         savedCall = {
           ...callForm,
+          stateCode: callStateCode,
           id: `call-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
@@ -856,6 +879,10 @@ export default function DealerWorkspace() {
       if (Object.keys(nextErrors).length > 0) {
         setExpenseErrors(nextErrors);
         showToast('Select Salesman_Name and enter Amount.');
+        return;
+      }
+      if (expenseForm.odoStartKm != null && expenseForm.odoEndKm != null && expenseForm.odoEndKm < expenseForm.odoStartKm) {
+        showToast('Odo_End_KM must be at least Odo_Start_KM.');
         return;
       }
 
@@ -936,6 +963,7 @@ export default function DealerWorkspace() {
 
   const handleSelectCallLog = (call: CallLogRecord) => {
     setCallForm({ ...call });
+    setCallStateCode(call.stateCode || '');
     setEditingCallId(call.id);
     setCallErrors({});
     setActiveForm('call');
@@ -1533,6 +1561,7 @@ export default function DealerWorkspace() {
                 formData={expenseForm}
                 onChange={setExpenseForm}
                 onOpenSalesmanPicker={() => setActiveModal('salesman')}
+                onNotify={showToast}
                 validationErrors={expenseErrors}
               />
             )}

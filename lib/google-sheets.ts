@@ -24,11 +24,13 @@ const HEADERS = {
     'Buyer_Category', 'Live_Demo_Shown', 'Items_Ordered',
     'Order_Value_PreGST', 'Payment_Collected', 'Call_Outcome',
     'Payment_Mode', 'Follow_Up_Date', 'Comments', 'Next_Action',
-    'Geo_Location', 'Created_At'
+    'Geo_Location', 'Remarks', 'Dispatch_Sent', 'Created_At'
   ],
   EXPENSES: [
     'id', 'Expense_ID', 'Salesman_Name', 'Expense_Category',
-    'Amount', 'Expense_Date', 'Remarks', 'Created_At'
+    'Amount', 'Expense_Date', 'Tour_Route_Name', 'State_Code',
+    'Odo_Start_KM', 'Odo_End_KM', 'Fuel_Expense', 'Hotel_Food_Expense',
+    'GPS_CheckIn', 'Remarks', 'Created_At'
   ],
 };
 
@@ -117,14 +119,17 @@ function callToRow(c) {
     c.buyerCategory, c.liveDemoShown, c.itemsOrdered,
     Number(c.orderValuePreGst || 0), Number(c.paymentCollected || 0),
     c.callOutcome, c.paymentMode, c.followUpDate, c.callNotes,
-    c.nextAction, c.gpsLocation, c.createdAt
+    c.nextAction, c.gpsLocation, c.remarks || '', c.dispatchSent || '', c.createdAt
   ];
 }
 
 function expenseToRow(x) {
   return [
     x.id, x.expenseId, x.salesmanName, x.category,
-    Number(x.amount || 0), x.expenseDate, x.remarks, x.createdAt
+    Number(x.amount || 0), x.expenseDate, x.tourRouteName || '',
+    x.stateCode || '', x.odoStartKm ?? '', x.odoEndKm ?? '',
+    Number(x.fuelExpense || 0), Number(x.hotelFoodExpense || 0),
+    x.gpsCheckIn || '', x.remarks, x.createdAt
   ];
 }
 
@@ -241,6 +246,7 @@ function mapRawCall(row: Record<string, unknown>): CallLogRecord {
     tourRouteName: String(row.Tour_Route_Name ?? row.tourRouteName ?? ''),
     salesmanName: String(row.Salesman_Name ?? row.salesmanName ?? ''),
     shopName: String(row.Shop_Name ?? row.shopName ?? ''),
+    stateCode: String(row.State_Code ?? row.stateCode ?? ''),
     cityDistrict: String(row.City_District ?? row.cityDistrict ?? ''),
     dealerType: String(row.Dealer_Type ?? row.dealerType ?? ''),
     buyerCategory: String(row.Buyer_Category ?? row.buyerCategory ?? ''),
@@ -264,6 +270,8 @@ function mapRawCall(row: Record<string, unknown>): CallLogRecord {
     callNotes: String(row.Comments ?? row.callNotes ?? ''),
     nextAction: String(row.Next_Action ?? row.nextAction ?? ''),
     gpsLocation: String(row.Geo_Location ?? row.gpsLocation ?? ''),
+    remarks: String(row.Remarks ?? row.remarks ?? ''),
+    dispatchSent: String(row.Dispatch_Sent ?? row.dispatchSent ?? ''),
     createdAt: String(row.Created_At ?? row.createdAt ?? new Date().toISOString()),
   };
 }
@@ -278,6 +286,13 @@ function mapRawExpense(row: Record<string, unknown>): ExpenseRecord {
     ) as ExpenseRecord['category'],
     amount: Number(row.Amount ?? row.amount ?? 0),
     expenseDate: String(row.Expense_Date ?? row.expenseDate ?? ''),
+    tourRouteName: String(row.Tour_Route_Name ?? row.tourRouteName ?? ''),
+    stateCode: String(row.State_Code ?? row.stateCode ?? ''),
+    odoStartKm: row.Odo_Start_KM == null || row.Odo_Start_KM === '' ? null : Number(row.Odo_Start_KM),
+    odoEndKm: row.Odo_End_KM == null || row.Odo_End_KM === '' ? null : Number(row.Odo_End_KM),
+    fuelExpense: Number(row.Fuel_Expense ?? row.fuelExpense ?? 0),
+    hotelFoodExpense: Number(row.Hotel_Food_Expense ?? row.hotelFoodExpense ?? 0),
+    gpsCheckIn: String(row.GPS_CheckIn ?? row.gpsCheckIn ?? ''),
     remarks: String(row.Remarks ?? row.remarks ?? ''),
     createdAt: String(row.Created_At ?? row.createdAt ?? new Date().toISOString()),
   };
