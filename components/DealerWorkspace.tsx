@@ -347,6 +347,18 @@ export default function DealerWorkspace() {
   }), []);
   const activeAuthId = activeAuthUser?.id;
   const isAdmin = activeAuthUser?.role === 'admin';
+  const loggedInSalesmanName = activeAuthUser?.name.trim() || '';
+  const loggedInSalesmanMobile = activeAuthUser?.mobile || '';
+  const applyLoggedInSalesman = <T extends { salesmanName: string; salesmanMobile?: string },>(
+    record: T
+  ): T =>
+    isAdmin
+      ? record
+      : {
+          ...record,
+          salesmanName: loggedInSalesmanName,
+          salesmanMobile: loggedInSalesmanMobile,
+        };
   useEffect(() => {
     if (activeAuthId && isAdmin) { setActiveTab('admin'); setMobileScreen('list'); }
   }, [activeAuthId, isAdmin]);
@@ -827,10 +839,11 @@ export default function DealerWorkspace() {
     }
 
     setCallErrors({});
+    const identifiedCall = applyLoggedInSalesman(callForm);
     const savedCall: CallLogRecord = editingCallId
-      ? { ...callForm, stateCode: callStateCode, id: editingCallId }
+      ? { ...identifiedCall, stateCode: callStateCode, id: editingCallId }
       : {
-          ...callForm,
+          ...identifiedCall,
           shopName: callForm.shopName || 'Field Shop Visit',
           salesmanName: callForm.salesmanName || salesmen[1] || 'Sales Executive',
           stateCode: callStateCode,
@@ -880,6 +893,7 @@ export default function DealerWorkspace() {
   };
 
   const handleSaveExpenseReport = (finalRecord: ExpenseRecord) => {
+    finalRecord = applyLoggedInSalesman(finalRecord);
     const saved: ExpenseRecord = editingExpenseId
       ? { ...finalRecord, id: editingExpenseId }
       : {
@@ -1059,7 +1073,7 @@ export default function DealerWorkspace() {
       return;
     }
     if (action === 'expense') {
-      setExpenseForm(createBlankExpense());
+      setExpenseForm(applyLoggedInSalesman(createBlankExpense()));
       setEditingExpenseId(null);
       setExpenseStep(1);
       setDetailViewMode(null);
@@ -1072,7 +1086,11 @@ export default function DealerWorkspace() {
     setDetailViewMode(null);
     setCallErrors({});
     if (action === 'shop' || action === 'visit') {
-      setCallForm(createBlankCallLog(action === 'visit' ? 'planned' : 'completed'));
+      setCallForm(
+        applyLoggedInSalesman(
+          createBlankCallLog(action === 'visit' ? 'planned' : 'completed')
+        )
+      );
       setCallStateCode('');
       setEditingCallId(null);
       setActiveForm('call');
@@ -1109,7 +1127,7 @@ export default function DealerWorkspace() {
   };
 
   const handleAddNewVisit = (status: 'planned' | 'completed' = 'planned') => {
-    setCallForm(createBlankCallLog(status));
+    setCallForm(applyLoggedInSalesman(createBlankCallLog(status)));
     setCallStateCode('');
     setEditingCallId(null);
     setCallErrors({});
@@ -1124,9 +1142,10 @@ export default function DealerWorkspace() {
     status: 'planned' | 'completed' = 'completed'
   ) => {
     setCallForm({
-      ...createBlankCallLog(status),
+      ...applyLoggedInSalesman(createBlankCallLog(status)),
       shopName: dealer.shopName,
-      salesmanName: dealer.salesmanName,
+      salesmanName: isAdmin ? dealer.salesmanName : loggedInSalesmanName,
+      salesmanMobile: isAdmin ? undefined : loggedInSalesmanMobile,
       cityDistrict: dealer.cityDistrict,
       dealerType: dealer.dealerTier,
       buyerCategory: dealer.buyerCategory,
@@ -1168,7 +1187,7 @@ export default function DealerWorkspace() {
   };
 
   const handleSelectCallLog = (call: CallLogRecord) => {
-    setCallForm({ ...call });
+    setCallForm(applyLoggedInSalesman({ ...call }));
     setCallStateCode(call.stateCode || '');
     setEditingCallId(call.id);
     setCallErrors({});
@@ -1184,7 +1203,7 @@ export default function DealerWorkspace() {
   };
 
   const handleSelectExpense = (expense: ExpenseRecord) => {
-    setExpenseForm({ ...expense });
+    setExpenseForm(applyLoggedInSalesman({ ...expense }));
     setEditingExpenseId(expense.id);
     setExpenseStep(1);
     setDetailViewMode(null);
@@ -1205,7 +1224,10 @@ export default function DealerWorkspace() {
         dealerType: matchedDealer?.dealerTier || prev.dealerType,
         buyerCategory: matchedDealer?.buyerCategory || prev.buyerCategory,
         gpsLocation: matchedDealer?.shopLatLong || prev.gpsLocation,
-        salesmanName: matchedDealer?.salesmanName || prev.salesmanName,
+        salesmanName: isAdmin
+          ? matchedDealer?.salesmanName || prev.salesmanName
+          : loggedInSalesmanName,
+        salesmanMobile: isAdmin ? prev.salesmanMobile : loggedInSalesmanMobile,
       }));
       if (matchedDealer?.stateCode) {
         setCallStateCode(matchedDealer.stateCode as StateCode);
@@ -1987,6 +2009,8 @@ export default function DealerWorkspace() {
                 onStateCodeChange={setCallStateCode}
                 onOpenShopPicker={() => setActiveModal('shop')}
                 onOpenSalesmanPicker={() => setActiveModal('salesman')}
+                lockSalesman={!isAdmin}
+                salesmanMobile={loggedInSalesmanMobile}
                 onSave={() => handleSaveCallRecord('visit')}
                 errors={callErrors}
               />
@@ -2023,6 +2047,8 @@ export default function DealerWorkspace() {
                 step={expenseStep}
                 onStepChange={setExpenseStep}
                 isOnline={isOnline}
+                lockSalesman={!isAdmin}
+                salesmanMobile={loggedInSalesmanMobile}
               />
             ) : (
               <DealerMasterForm
@@ -2054,7 +2080,7 @@ export default function DealerWorkspace() {
       />
 
       <SelectionModal
-        isOpen={activeModal === 'salesman'}
+        isOpen={isAdmin && activeModal === 'salesman'}
         title="Salesman Name"
         options={salesmen}
         value={currentModalValue}

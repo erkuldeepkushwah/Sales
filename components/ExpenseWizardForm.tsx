@@ -50,6 +50,8 @@ interface ExpenseWizardFormProps {
   step: 1 | 2 | 3 | 4;
   onStepChange: (step: 1 | 2 | 3 | 4) => void;
   isOnline: boolean;
+  salesmanMobile?: string;
+  lockSalesman?: boolean;
 }
 
 const EXPENSE_CATEGORIES: Array<{
@@ -72,6 +74,8 @@ export default function ExpenseWizardForm({
   step,
   onStepChange,
   isOnline,
+  salesmanMobile,
+  lockSalesman = false,
 }: ExpenseWizardFormProps) {
   const [autoFilledNotice, setAutoFilledNotice] = useState(false);
 
@@ -340,19 +344,22 @@ export default function ExpenseWizardForm({
                 <span>Salesman Name</span>
                 <span className="text-[#DC2626] -ml-1">*</span>
               </label>
-              <select
-                id="exp-salesman"
-                value={formData.salesmanName}
-                onChange={(e) => handleSalesmanChange(e.target.value)}
-                className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-              >
-                <option value="">Select Salesman</option>
-                {salesmen.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+              {lockSalesman ? (
+                <div className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F5F8FD] border border-[#CED9EA]">
+                  <p className="text-[14.5px] font-semibold text-[#0A2E6E]">{formData.salesmanName}</p>
+                  {salesmanMobile && <p className="text-[12.5px] text-[#52698E] tabular-nums">Mobile: +91 {salesmanMobile}</p>}
+                </div>
+              ) : (
+                <select
+                  id="exp-salesman"
+                  value={formData.salesmanName}
+                  onChange={(e) => handleSalesmanChange(e.target.value)}
+                  className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+                >
+                  <option value="">Select Salesman</option>
+                  {salesmen.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              )}
             </div>
 
             <div>
@@ -445,7 +452,9 @@ export default function ExpenseWizardForm({
                 {autoFilledNotice ? 'Auto Filled' : 'Smart Auto Fill'}
               </p>
               <p className="text-[12px] text-[#3B5680] leading-snug">
-                Tour Route &amp; State are selected automatically from Salesman Name.
+                {lockSalesman
+                  ? 'Name and mobile are filled automatically from your Firebase signup profile.'
+                  : 'Tour Route & State are selected automatically from Salesman Name.'}
               </p>
             </div>
           </div>

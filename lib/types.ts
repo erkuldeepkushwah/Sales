@@ -42,6 +42,7 @@ export interface DealerRecord {
   stateCode: StateCode;
   cityDistrict: string;
   salesmanName: string;
+  salesmanMobile?: string;
   contactPhone: string;
   gstin: string;
   buyerCategory: BuyerCategory;
@@ -78,6 +79,7 @@ export interface CallLogRecord {
   stateCode?: string;
   shopName: string;
   salesmanName: string;
+  salesmanMobile?: string;
   cityDistrict: string;
   dealerType: string;
   buyerCategory: string;

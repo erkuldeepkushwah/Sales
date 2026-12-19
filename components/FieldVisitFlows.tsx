@@ -135,6 +135,8 @@ interface ShopVisitFormProps {
   onStateCodeChange: (code: string) => void;
   onOpenShopPicker: () => void;
   onOpenSalesmanPicker: () => void;
+  salesmanMobile?: string;
+  lockSalesman?: boolean;
   onSave: () => void;
   errors: { shopName?: boolean; salesmanName?: boolean };
 }
@@ -147,6 +149,8 @@ export function ShopVisitForm({
   onStateCodeChange,
   onOpenShopPicker,
   onOpenSalesmanPicker,
+  salesmanMobile,
+  lockSalesman = false,
   onSave,
   errors,
 }: ShopVisitFormProps) {
@@ -224,7 +228,8 @@ export function ShopVisitForm({
           <FieldLabel icon={User} label="Salesman Name" required />
           <button
             type="button"
-            onClick={onOpenSalesmanPicker}
+            onClick={lockSalesman ? undefined : onOpenSalesmanPicker}
+            disabled={lockSalesman}
             className={`w-full h-[46px] px-3.5 rounded-xl bg-white border flex items-center justify-between text-left transition-colors cursor-pointer ${
               errors.salesmanName
                 ? 'border-[#DC2626]'
@@ -240,8 +245,13 @@ export function ShopVisitForm({
             >
               {formData.salesmanName || 'Select Salesman'}
             </span>
-            <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />
+            {!lockSalesman && <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />}
           </button>
+          {lockSalesman && salesmanMobile && (
+            <p className="mt-1.5 text-[12.5px] font-medium text-[#52698E] tabular-nums">
+              Mobile: +91 {salesmanMobile}
+            </p>
+          )}
           {errors.salesmanName && (
             <p className="mt-1 text-[12px] text-[#DC2626]">
               Salesman name is required
