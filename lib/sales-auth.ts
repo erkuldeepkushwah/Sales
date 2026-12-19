@@ -18,12 +18,8 @@ import config from './sales-firebase-config.json';
 const APP_NAME = 'sales-auth';
 const MOBILE_DOMAIN = 'sales.sarkpe-d64ec.firebaseapp.com';
 
-export interface SalesAuthUser {
-  id: string;
-  name: string;
-  mobile: string;
-  createdAt: string;
-}
+import type { SalesAuthUser } from './sales-roles';
+export type { SalesAuthUser } from './sales-roles';
 
 type AuthResult = { ok: true; user: SalesAuthUser } | { ok: false; error: string };
 
@@ -42,7 +38,7 @@ function mobileEmail(mobile: string): string {
   return `${mobile}@${MOBILE_DOMAIN}`;
 }
 
-function toSalesUser(user: User | null): SalesAuthUser | null {
+function toSalesUser(user: User | null): Omit<SalesAuthUser, 'role'> | null {
   if (!user?.email) return null;
   const [mobile, domain] = user.email.toLowerCase().split('@');
   if (!/^\d{10}$/.test(mobile) || domain !== MOBILE_DOMAIN) return null;
@@ -72,6 +68,16 @@ function authError(error: unknown): string {
   }
 }
 
+async function verifySession(user: User): Promise<SalesAuthUser> {
+  if (!toSalesUser(user)) throw new Error('Sales account required.');
+  const response = await fetch('/api/session', {
+    headers: { Authorization: `Bearer ${await user.getIdToken()}` }, cache: 'no-store',
+  });
+  const data = await response.json() as { user?: SalesAuthUser; error?: string };
+  if (!response.ok || !data.user) throw new Error(data.error || 'Could not verify Sales account.');
+  return data.user;
+}
+
 export function subscribeSalesAuth(onChange: (user: SalesAuthUser | null) => void): () => void {
   // Old browser-only sessions no longer grant access. Keep business records intact.
   try {
@@ -80,7 +86,19 @@ export function subscribeSalesAuth(onChange: (user: SalesAuthUser | null) => voi
   } catch {
     // Storage may be unavailable in private browsers.
   }
-  return onAuthStateChanged(salesAuth(), (user) => onChange(toSalesUser(user)), () => onChange(null));
+  let generation = 0;
+  let disposed = false;
+  const unsubscribe = onAuthStateChanged(salesAuth(), async (user) => {
+    const current = ++generation;
+    if (!user) { onChange(null); return; }
+    try {
+      const verified = await verifySession(user);
+      if (!disposed && current === generation) onChange(verified);
+    } catch {
+      if (!disposed && current === generation) onChange(null);
+    }
+  }, () => onChange(null));
+  return () => { disposed = true; unsubscribe(); };
 }
 
 export async function signUpSales({ name: rawName, mobile: rawMobile, password }: {
@@ -96,7 +114,12 @@ export async function signUpSales({ name: rawName, mobile: rawMobile, password }
     await setPersistence(auth, browserLocalPersistence);
     const { user } = await createUserWithEmailAndPassword(auth, mobileEmail(mobile), password);
     await updateProfile(user, { displayName: name });
-    return { ok: true, user: toSalesUser(user)! };
+    try {
+      return { ok: true, user: await verifySession(user) };
+    } catch (error) {
+      await signOut(auth);
+      return { ok: false, error: error instanceof Error ? error.message : 'Account verification failed.' };
+    }
   } catch (error) {
     return { ok: false, error: authError(error) };
   }
@@ -112,7 +135,12 @@ export async function loginSales({ mobile: rawMobile, password, rememberMe }: {
   try {
     await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
     const { user } = await signInWithEmailAndPassword(auth, mobileEmail(mobile), password);
-    return { ok: true, user: toSalesUser(user)! };
+    try {
+      return { ok: true, user: await verifySession(user) };
+    } catch (error) {
+      await signOut(auth);
+      return { ok: false, error: error instanceof Error ? error.message : 'Account verification failed.' };
+    }
   } catch (error) {
     return { ok: false, error: authError(error) };
   }
@@ -122,12 +150,16 @@ export async function logoutSales(): Promise<void> {
   await signOut(salesAuth());
 }
 
-export async function authenticatedDataFetch(init: RequestInit = {}): Promise<Response> {
+export async function authenticatedSalesFetch(path: '/api/data' | `/api/data?${string}` | '/api/users' | '/api/session', init: RequestInit = {}): Promise<Response> {
   const auth = salesAuth();
   const user = auth.currentUser;
   if (!user || !toSalesUser(user)) throw new Error('Login required.');
   const token = await user.getIdToken();
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
-  return fetch('/api/data', { ...init, headers });
+  return fetch(path, { ...init, headers, cache: 'no-store' });
+}
+
+export function authenticatedDataFetch(init: RequestInit = {}): Promise<Response> {
+  return authenticatedSalesFetch('/api/data', init);
 }

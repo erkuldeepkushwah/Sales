@@ -26,7 +26,7 @@ Cloudflare Pages builds the `main` branch with `CF_PAGES=1 npm run build` and pu
 
 Sales login uses the named Firebase app for project `sarkpe-d64ec`. In the Firebase console, enable Authentication → Sign-in method → Email/Password. The UI uses mobile numbers and passwords; internally each 10-digit mobile maps to a Sales-specific synthetic email. These numbers are not SMS-verified. Old browser-only accounts need to sign up again; business data remains in D1. Password recovery requires an administrator because the synthetic email cannot receive reset links.
 
-The Pages API requires a valid Sales Firebase ID token. Registered Sales accounts continue to share the existing D1 records; this is not role-based access control. Google Sheets authorization uses its separate existing Firebase app.
+The Pages API requires a valid Sales Firebase ID token. The verified primary Firebase UID has the Admin role. Admins can access the dashboard and user directory, modify staff display names, block or restore staff, and remove staff from Sales access. Staff continue to share the existing record view/add/edit workflow; only admins can remove existing business records. The user directory tracks Sales users on signup/login, and removed users remain blocked in D1; it does not delete the underlying Firebase Authentication account. To list or delete Firebase accounts directly, use the Firebase console. Google Sheets authorization uses its separate existing Firebase app.
 
 ## Technology
 

@@ -1,24 +1,4 @@
-import firebaseConfig from '../../lib/sales-firebase-config.json';
-
-interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  all<T = unknown>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
-}
-
-interface D1Database {
-  prepare(sql: string): D1Statement;
-  batch(statements: D1Statement[]): Promise<unknown[]>;
-}
-
-interface Env {
-  SALES_DB: D1Database;
-}
-
-interface PagesContext {
-  request: Request;
-  env: Env;
-}
+import { authorize, json, type D1Statement, type D1Database, type PagesContext } from '../../lib/server-sales-auth';
 
 const ALLOWED_KEYS = new Set([
   'dealer_master_records_v2',
@@ -29,56 +9,61 @@ const ALLOWED_KEYS = new Set([
   'dealer_cities_catalog_v2',
 ]);
 
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+const RECORD_KEYS = new Set([
+  'dealer_master_records_v2', 'dealer_call_logs_v2', 'dealer_expenses_v2',
+]);
+
+async function readRows(db: D1Database, key: string): Promise<unknown[]> {
+  const { results } = await db.prepare('SELECT key, value FROM sales_meta WHERE key = ? OR substr(key, 1, length(?)) = ?')
+    .bind(key, `${key}:`, `${key}:`).all<{ key: string; value: string }>();
+  const parts = results.filter(row => row.key.startsWith(`${key}:`)).sort((a,b) => a.key.localeCompare(b.key));
+  const rows: unknown[] = [];
+  for (const part of parts.length ? parts : results) {
+    const value: unknown = JSON.parse(part.value);
+    if (!Array.isArray(value)) throw new Error('Invalid record data');
+    rows.push(...value);
+  }
+  return rows;
 }
 
-function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get('Origin');
-  return !origin || origin === new URL(request.url).origin;
+function recordId(record: unknown): unknown {
+  return record && typeof record === 'object' && 'id' in record ? record.id : undefined;
 }
 
-// Firebase verifies the ID token against the configured project. No admin key is bundled.
-async function authorize(request: Request): Promise<Response | null> {
-  const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
-  if (!token || token.length > 8192) return json({ error: 'Login required.' }, 401);
+async function writeRows(db: D1Database, key: string, rows: unknown[]): Promise<number> {
+  const chunks: unknown[][] = [];
+  for (let index = 0; index < rows.length; index += 200) chunks.push(rows.slice(index, index + 200));
+  if (!chunks.length) chunks.push([]);
+  const statements: D1Statement[] = [db.prepare('DELETE FROM sales_meta WHERE key = ? OR substr(key, 1, length(?)) = ?').bind(key, `${key}:`, `${key}:`)];
+  for (let index = 0; index < chunks.length; index++) {
+    statements.push(db.prepare('INSERT OR REPLACE INTO sales_meta (key, value) VALUES (?, ?)').bind(`${key}:${String(index).padStart(4, '0')}`, JSON.stringify(chunks[index])));
+  }
+  await db.batch(statements);
+  return chunks.length;
+}
+
+export async function onRequestDelete(context: PagesContext): Promise<Response> {
+  const actor = await authorize(context);
+  if (actor instanceof Response) return actor;
+  if (actor.role !== 'admin') return json({ error: 'Admin access required.' }, 403);
   try {
-    const response = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: token }),
-      }
-    );
-    if (response.status === 400 || response.status === 401) {
-      return json({ error: 'Invalid or expired session.' }, 401);
-    }
-    if (!response.ok) return json({ error: 'Authentication service unavailable.' }, 503);
-    const result = await response.json() as {
-      users?: { localId?: string; email?: string; disabled?: boolean }[];
-    };
-    const user = result.users?.[0];
-    if (!user?.localId || user.disabled || !/^\d{10}@sales\.sarkpe-d64ec\.firebaseapp\.com$/i.test(user.email || '')) {
-      return json({ error: 'Sales account required.' }, 403);
-    }
-    return null;
+    const url = new URL(context.request.url);
+    const key = url.searchParams.get('key');
+    const id = url.searchParams.get('id');
+    if (!key || !RECORD_KEYS.has(key) || !id || id.length > 200) return json({ error: 'Invalid record.' }, 400);
+    const rows = await readRows(context.env.SALES_DB, key);
+    const remaining = rows.filter(row => recordId(row) !== id);
+    if (remaining.length === rows.length) return json({ error: 'Record not found. Refresh and try again.' }, 404);
+    await writeRows(context.env.SALES_DB, key, remaining);
+    return json({ saved: true, value: remaining });
   } catch {
-    return json({ error: 'Authentication service unavailable.' }, 503);
+    return json({ error: 'Could not delete Sales record.' }, 500);
   }
 }
 
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
-  if (!isSameOrigin(request)) return json({ error: 'Forbidden' }, 403);
-  const authError = await authorize(request);
-  if (authError) return authError;
+  const actor = await authorize({ request, env });
+  if (actor instanceof Response) return actor;
   try {
     const { results } = await env.SALES_DB
       .prepare('SELECT key, value FROM sales_meta')
@@ -115,9 +100,8 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
 }
 
 export async function onRequestPost({ request, env }: PagesContext): Promise<Response> {
-  if (!isSameOrigin(request)) return json({ error: 'Forbidden' }, 403);
-  const authError = await authorize(request);
-  if (authError) return authError;
+  const actor = await authorize({ request, env });
+  if (actor instanceof Response) return actor;
   try {
     const body = await request.text();
     if (body.length > 10_000_000) return json({ error: 'Payload too large.' }, 413);
@@ -126,27 +110,17 @@ export async function onRequestPost({ request, env }: PagesContext): Promise<Res
       return json({ error: 'Invalid data key.' }, 400);
     }
     const rows = Array.isArray(parsed.value) ? parsed.value : [parsed.value];
-    const chunkSize = 200;
-    const chunks: unknown[][] = [];
-    for (let index = 0; index < rows.length; index += chunkSize) {
-      chunks.push(rows.slice(index, index + chunkSize));
+    // Staff retain the shared add/edit workflow, but only the admin may remove
+    // existing business records. A stale full-list upload must not drop records.
+    if (actor.role !== 'admin' && RECORD_KEYS.has(parsed.key)) {
+      const stored = await readRows(env.SALES_DB, parsed.key);
+      const submittedIds = new Set(rows.map(recordId));
+      if (stored.some(row => recordId(row) && !submittedIds.has(recordId(row)))) {
+        return json({ error: 'Only the admin can delete records. Refresh and try again.' }, 403);
+      }
     }
-    if (chunks.length === 0) chunks.push([]);
-    const statements: D1Statement[] = [
-      env.SALES_DB
-         .prepare('DELETE FROM sales_meta WHERE key = ? OR substr(key, 1, length(?)) = ?')
-        .bind(parsed.key, `${parsed.key}:`, `${parsed.key}:`),
-    ];
-    for (let index = 0; index < chunks.length; index += 1) {
-      const value = JSON.stringify(chunks[index]);
-      statements.push(
-        env.SALES_DB
-          .prepare('INSERT OR REPLACE INTO sales_meta (key, value) VALUES (?, ?)')
-          .bind(`${parsed.key}:${String(index).padStart(4, '0')}`, value)
-      );
-    }
-    await env.SALES_DB.batch(statements);
-    return json({ saved: true, records: rows.length, chunks: chunks.length });
+    const chunks = await writeRows(env.SALES_DB, parsed.key, rows);
+    return json({ saved: true, records: rows.length, chunks });
   } catch {
     return json({ error: 'Could not save Sales data.' }, 500);
   }

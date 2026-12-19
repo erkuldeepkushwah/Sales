@@ -1136,7 +1136,7 @@ export function VisitDetailsView({
   record: CallLogRecord;
   mode: 'visit' | 'order' | 'outcome';
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onShare: () => void;
   onOpenSection: (kind: 'call' | 'verification' | 'order' | 'outcome') => void;
 }) {
@@ -1387,14 +1387,14 @@ export function VisitDetailsView({
         </button>
       </div>
 
-      <button
+      {onDelete && (<button
         type="button"
         onClick={onDelete}
         className="w-full h-10 rounded-xl text-[13px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
       >
         <Trash2 className="w-4 h-4" />
         <span>Delete Record</span>
-      </button>
+      </button>)}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Store,
   Trash2,
@@ -66,9 +67,11 @@ import AppListViews from './AppListViews';
 import GoogleSheetModal from './GoogleSheetModal';
 import ConfirmDialog from './ConfirmDialog';
 import AuthScreen from './AuthScreen';
+import AdminPanel from './AdminPanel';
 import {
   SalesAuthUser,
   authenticatedDataFetch,
+  authenticatedSalesFetch,
   subscribeSalesAuth,
   logoutSales,
 } from '@/lib/sales-auth';
@@ -343,6 +346,10 @@ export default function DealerWorkspace() {
     setAuthReady(true);
   }), []);
   const activeAuthId = activeAuthUser?.id;
+  const isAdmin = activeAuthUser?.role === 'admin';
+  useEffect(() => {
+    if (activeAuthId && isAdmin) { setActiveTab('admin'); setMobileScreen('list'); }
+  }, [activeAuthId, isAdmin]);
 
   const isOnline = useSyncExternalStore(
     useCallback((cb: () => void) => {
@@ -919,27 +926,51 @@ export default function DealerWorkspace() {
     setMobileScreen('list');
   };
 
+  const deleteSavedRecord = async (key: string, id: string) => {
+    const params = new URLSearchParams({ key, id });
+    const response = await authenticatedSalesFetch(`/api/data?${params}`, { method: 'DELETE' });
+    const result = await response.json() as { value?: unknown[]; error?: string };
+    if (!response.ok || !result.value) throw new Error(result.error || 'Could not delete record.');
+    // Update local cache from the authoritative server response without a second bulk write.
+    const serialized = JSON.stringify(result.value);
+    window.localStorage.setItem(key, serialized);
+    rawCache.set(key, serialized);
+    parsedCache.set(key, result.value);
+    window.dispatchEvent(new CustomEvent('local-store-change', { detail: key }));
+  };
+
   const handleDeleteCallLog = (id: string) => {
-    const nextCalls = callLogs.filter((c) => c.id !== id);
-    setCallLogs(nextCalls);
-    if (editingCallId === id) {
-      setCallForm(createBlankCallLog());
-      setEditingCallId(null);
-      setDetailViewMode(null);
-      setMobileScreen('list');
-    }
-    if (sheetUrl.trim()) {
-      void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteCall', id }).catch(() => {});
-    }
-    showToast('Visit record removed.');
+    if (!isAdmin || !id) return;
+    setPendingConfirm({ title: 'Delete visit?', message: 'This will remove the visit record.', confirmLabel: 'Delete', destructive: true, action: async () => {
+      await deleteSavedRecord(STORAGE_KEYS.CALL_LOGS, id);
+      if (editingCallId === id) {
+        setCallForm(createBlankCallLog());
+        setEditingCallId(null);
+        setDetailViewMode(null);
+        setMobileScreen('list');
+      }
+      if (sheetUrl.trim()) void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteCall', id }).catch(() => {});
+      showToast('Visit record removed.');
+    }});
   };
 
   const handleDeleteExpense = (id: string) => {
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
-    if (sheetUrl.trim()) {
-      void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteExpense', id }).catch(() => {});
-    }
-    showToast('Expense removed.');
+    if (!isAdmin || !id) return;
+    setPendingConfirm({ title: 'Delete expense?', message: 'This will remove the expense record.', confirmLabel: 'Delete', destructive: true, action: async () => {
+      await deleteSavedRecord(STORAGE_KEYS.EXPENSES, id);
+      if (sheetUrl.trim()) void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteExpense', id }).catch(() => {});
+      showToast('Expense removed.');
+    }});
+  };
+
+  const handleDeleteDealer = (id: string) => {
+    if (!isAdmin || !id) return;
+    setPendingConfirm({ title: 'Delete dealer?', message: 'This will remove the dealer from the master list. Related visits and expenses are retained.', confirmLabel: 'Delete', destructive: true, action: async () => {
+      await deleteSavedRecord(STORAGE_KEYS.DEALERS, id);
+      if (sheetUrl.trim()) void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteDealer', id }).catch(() => {});
+      if (editingDealerId === id) { setEditingDealerId(null); setDealerForm(createBlankDealer()); setMobileScreen('list'); }
+      showToast('Dealer removed.');
+    }});
   };
 
   const handleShareRecord = async (record: CallLogRecord) => {
@@ -1357,6 +1388,8 @@ export default function DealerWorkspace() {
                   ? 'Visits'
                   : activeTab === 'reports'
                   ? 'Reports'
+                  : activeTab === 'admin'
+                  ? 'Admin'
                   : activeTab === 'profile'
                   ? 'Profile'
                   : 'Field Sales'}
@@ -1492,6 +1525,12 @@ export default function DealerWorkspace() {
           </AnimatePresence>
 
           {/* Main Tab Content */}
+          {activeTab === 'admin' && isAdmin && (
+            <AdminPanel dealers={dealers.length} visits={callLogs.length} expenses={expenses.length}
+              onDealers={() => setActiveTab('dealers')} onVisits={() => { setVisitFilter('all'); setActiveTab('visits'); }}
+              onExpenses={() => { setReportsTab('expenses'); setActiveTab('reports'); }}
+              onReports={() => { setReportsTab('visits'); setActiveTab('reports'); }} />
+          )}
           {activeTab === 'home' && (
             <FieldSalesHome
               hubTheme={hubTheme}
@@ -1517,8 +1556,8 @@ export default function DealerWorkspace() {
               onMarkVisitCompleted={handleMarkVisitCompleted}
               onSelectCallLog={handleSelectCallLog}
               onSelectExpense={handleSelectExpense}
-              onDeleteCallLog={handleDeleteCallLog}
-              onDeleteExpense={handleDeleteExpense}
+              onDeleteCallLog={isAdmin ? handleDeleteCallLog : undefined}
+              onDeleteExpense={isAdmin ? handleDeleteExpense : undefined}
               onNotify={showToast}
             />
           )}
@@ -1539,8 +1578,8 @@ export default function DealerWorkspace() {
               onMarkVisitCompleted={handleMarkVisitCompleted}
               onSelectCallLog={handleSelectCallLog}
               onSelectExpense={handleSelectExpense}
-              onDeleteCallLog={handleDeleteCallLog}
-              onDeleteExpense={handleDeleteExpense}
+              onDeleteCallLog={isAdmin ? handleDeleteCallLog : undefined}
+              onDeleteExpense={isAdmin ? handleDeleteExpense : undefined}
               onNotify={showToast}
             />
           )}
@@ -1553,8 +1592,8 @@ export default function DealerWorkspace() {
               initialFilter={reportsTab}
               onSelectCall={handleSelectCallLog}
               onSelectExpense={handleSelectExpense}
-              onDeleteCall={handleDeleteCallLog}
-              onDeleteExpense={handleDeleteExpense}
+              onDeleteCall={isAdmin ? handleDeleteCallLog : undefined}
+              onDeleteExpense={isAdmin ? handleDeleteExpense : undefined}
             />
           )}
 
@@ -1565,6 +1604,8 @@ export default function DealerWorkspace() {
               expensesCount={expenses.length}
               userName={activeAuthUser.name}
               userMobile={activeAuthUser.mobile}
+              isAdmin={isAdmin}
+              onOpenAdmin={() => setActiveTab('admin')}
               googleUserEmail={googleUser?.email}
               sheetConnectedName={selectedSpreadsheetName || (sheetUrl ? 'Apps Script Sheet' : '')}
               isOnline={isOnline}
@@ -1731,6 +1772,7 @@ export default function DealerWorkspace() {
 
                   <div className="p-3 space-y-1 flex-1 overflow-y-auto">
                     {[
+                      ...(isAdmin ? [{ label: 'Admin Dashboard & Users', icon: ShieldCheck, onClick: () => { setActiveTab('admin'); setDrawerOpen(false); } }] : []),
                       { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
                       { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
                       { label: 'Visits (To Visit / Done)', icon: MapPin, onClick: () => startAction('visits') },
@@ -1844,7 +1886,7 @@ export default function DealerWorkspace() {
                     className="w-9 h-9 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
                   >
                     <Pencil className="w-4.5 h-4.5" />
-                  </button>
+                  </button>{isAdmin && (
                   <button
                     type="button"
                     onClick={() => handleDeleteCallLog(callForm.id)}
@@ -1852,8 +1894,10 @@ export default function DealerWorkspace() {
                     className="w-9 h-9 flex items-center justify-center rounded-xl text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"
                   >
                     <Trash2 className="w-4.5 h-4.5" />
-                  </button>
+                  </button>)}
                 </>
+              ) : isAdmin && activeForm === 'dealer' && editingDealerId ? (
+                <button type="button" onClick={() => handleDeleteDealer(editingDealerId)} aria-label="Delete dealer" className="w-9 h-9 flex items-center justify-center rounded-xl text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"><Trash2 className="w-4.5 h-4.5" /></button>
               ) : (
                 <button
                   type="button"
@@ -1917,7 +1961,7 @@ export default function DealerWorkspace() {
                   setActiveForm(target);
                   setDetailViewMode(null);
                 }}
-                onDelete={() => handleDeleteCallLog(callForm.id)}
+                onDelete={isAdmin ? () => handleDeleteCallLog(callForm.id) : undefined}
                 onShare={() => void handleShareRecord(callForm)}
                 onOpenSection={(kind) => {
                   setActiveForm(kind);
@@ -2128,7 +2172,7 @@ export default function DealerWorkspace() {
           setPendingConfirm(null);
           if (job) {
             void job.action().catch((err) => {
-              handleSheetsError(err, 'Google Sheet action failed.');
+              handleSheetsError(err, 'Action failed.');
             });
           }
         }}

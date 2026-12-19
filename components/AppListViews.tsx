@@ -44,8 +44,8 @@ interface AppListViewsProps {
   onMarkVisitCompleted?: (call: CallLogRecord) => void;
   onSelectCallLog: (call: CallLogRecord) => void;
   onSelectExpense: (expense: ExpenseRecord) => void;
-  onDeleteCallLog: (id: string) => void;
-  onDeleteExpense: (id: string) => void;
+  onDeleteCallLog?: (id: string) => void;
+  onDeleteExpense?: (id: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -492,7 +492,7 @@ export default function AppListViews({
             <span className="text-[13.5px] font-extrabold text-[#0A2E6E] tabular-nums">
               {formatINR(call.orderValuePreGst)}
             </span>
-            <button
+            {onDeleteCallLog && (<button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -502,7 +502,7 @@ export default function AppListViews({
               className="p-1.5 text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
-            </button>
+            </button>)}
           </div>
         </div>
       </div>
@@ -547,7 +547,7 @@ export default function AppListViews({
               </p>
             )}
           </div>
-          <button
+          {onDeleteCallLog && (<button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
@@ -557,7 +557,7 @@ export default function AppListViews({
             className="p-1.5 text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg cursor-pointer shrink-0"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>)}
         </div>
         <div className="mt-2.5 flex items-center justify-end gap-2">
           <button
@@ -865,7 +865,7 @@ export default function AppListViews({
                   <span className="text-[14.5px] font-extrabold text-[#0A2E6E] tabular-nums">
                     {formatINR(exp.amount)}
                   </span>
-                  <button
+                  {onDeleteExpense && (<button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -875,7 +875,7 @@ export default function AppListViews({
                     className="p-1.5 text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>)}
                 </div>
               </div>
             </div>

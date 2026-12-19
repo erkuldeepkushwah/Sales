@@ -18,6 +18,7 @@ import {
   Route,
   ShoppingCart,
   Store,
+  ShieldCheck,
   Trash2,
   User,
   Utensils,
@@ -42,8 +43,8 @@ export function ReportsView({
   expenses: ExpenseRecord[];
   onSelectCall: (c: CallLogRecord) => void;
   onSelectExpense: (e: ExpenseRecord) => void;
-  onDeleteCall: (id: string) => void;
-  onDeleteExpense: (id: string) => void;
+  onDeleteCall?: (id: string) => void;
+  onDeleteExpense?: (id: string) => void;
   initialFilter?: 'visits' | 'expenses' | 'routes';
 }) {
   const [tab, setTab] = useState<'visits' | 'expenses' | 'routes'>(initialFilter);
@@ -201,7 +202,7 @@ export function ReportsView({
                     <span className="text-[13.5px] font-extrabold text-[#0A2E6E] tabular-nums">
                       {formatINR(call.orderValuePreGst)}
                     </span>
-                    <button
+                    {onDeleteCall && (<button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -211,7 +212,7 @@ export function ReportsView({
                       className="p-1 text-[#DC2626] hover:bg-[#FEE2E2] rounded-md cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </button>)}
                   </div>
                 </div>
               </div>
@@ -299,7 +300,7 @@ export function ReportsView({
                       <span className="text-[14px] font-extrabold text-[#0A2E6E] tabular-nums">
                         {formatINR(exp.amount)}
                       </span>
-                      <button
+                      {onDeleteExpense && (<button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -309,7 +310,7 @@ export function ReportsView({
                         className="p-1 text-[#DC2626] hover:bg-[#FEE2E2] rounded-md cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </button>)}
                     </div>
                   </div>
                 </div>
@@ -366,6 +367,8 @@ export function ProfileView({
   expensesCount,
   userName,
   userMobile,
+  isAdmin,
+  onOpenAdmin,
   googleUserEmail,
   sheetConnectedName,
   isOnline,
@@ -381,6 +384,8 @@ export function ProfileView({
   expensesCount: number;
   userName?: string;
   userMobile?: string;
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
   googleUserEmail?: string | null;
   sheetConnectedName?: string;
   isOnline: boolean;
@@ -400,7 +405,7 @@ export function ProfileView({
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-bold truncate">
-            {userName || 'Field Sales Executive'}
+            {userName || 'Field Sales Executive'}{isAdmin ? ' · Admin' : ''}
           </h2>
           <p className="text-[12.5px] text-white/85 truncate tabular-nums">
             {userMobile ? `+91 ${userMobile}` : googleUserEmail || 'Local workspace active'}
@@ -408,6 +413,7 @@ export function ProfileView({
         </div>
       </div>
 
+      {isAdmin && onOpenAdmin && <button type="button" onClick={onOpenAdmin} className="w-full p-3 rounded-xl bg-[#EAF2FF] text-[#0B6EF3] text-sm font-bold flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Admin Dashboard &amp; Users <ChevronRight className="w-4 h-4 ml-auto" /></button>}
       {/* Quick Counts */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-3 rounded-2xl bg-[#F5F8FD] border border-[#DCE6F5] text-center">

@@ -134,7 +134,7 @@ export type ActiveFormKind =
   | 'outcome'
   | 'expense';
 
-export type BottomTabId = 'home' | 'dealers' | 'visits' | 'reports' | 'profile';
+export type BottomTabId = 'home' | 'dealers' | 'visits' | 'reports' | 'profile' | 'admin';
 export type HomeHubTheme =
   | 'shop'
   | 'visit'
