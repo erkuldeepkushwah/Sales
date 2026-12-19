@@ -159,6 +159,123 @@ export function toDateInputValue(isoString: string): string {
 
 export const DEFAULT_VISIT_ISO = '2026-12-17T00:00:00';
 
+export const TOUR_ROUTE_OPTIONS: string[] = [
+  'Indore North',
+  'Indore South Route',
+  'Agar Malwa Beat 1',
+  'Bhopal MP Nagar Beat',
+  'Ujjain Central Route',
+  'Dewas Industrial Beat',
+  'Ratlam City Beat',
+  'Gwalior Main Market',
+];
+
+export const DISPATCH_STATUS_OPTIONS: string[] = [
+  'Pending',
+  'Dispatched',
+  'Delivered',
+  'Partial',
+  'On Hold',
+];
+
+export const NEXT_ACTION_OPTIONS: string[] = [
+  'Share new scheme & confirm order',
+  'Send proforma invoice on WhatsApp',
+  'Confirm quantity on follow-up call',
+  'Collect pending payment',
+  'Schedule live product demo',
+  'Share updated ledger statement',
+  'Revisit next week',
+];
+
+export const STATE_LABELS: Record<string, string> = {
+  MP: 'Madhya Pradesh',
+  CG: 'Chhattisgarh',
+  UP: 'Uttar Pradesh',
+  RJ: 'Rajasthan',
+  MH: 'Maharashtra',
+  DL: 'Delhi',
+};
+
+export const DEFAULT_PRODUCT_CATALOG: Array<{
+  name: string;
+  unit: string;
+  price: number;
+}> = [
+  { name: '2MP Dome Camera', unit: 'Pc', price: 950 },
+  { name: '2MP Bullet Camera', unit: 'Pc', price: 1050 },
+  { name: '4CH DVR Kit', unit: 'Kit', price: 4600 },
+  { name: '8CH NVR Recorder', unit: 'Unit', price: 6200 },
+  { name: '16CH NVR Recorder', unit: 'Unit', price: 9800 },
+  { name: 'Smart Wi-Fi Camera', unit: 'Pc', price: 1450 },
+  { name: 'PoE Switch 8-Port', unit: 'Unit', price: 2400 },
+  { name: 'CAT6 Cable Roll', unit: 'Box', price: 3800 },
+];
+
+export const SALESMAN_AUTOFILL: Record<string, { route: string; stateCode: StateCode }> = {
+  'Mr Deepak Jain : DEEPAK': { route: 'Indore South Route', stateCode: 'MP' },
+  'DEEPAKMAL : DMAL': { route: 'Agar Malwa Beat 1', stateCode: 'MP' },
+  'HUZEF SHER KHAN : HSKHB': { route: 'Indore North', stateCode: 'MP' },
+  'KIRTI MISHRA : KMKB1': { route: 'Bhopal MP Nagar Beat', stateCode: 'MP' },
+  'Mr. Ashutosh Jain : ASHUTOSH': { route: 'Agar Malwa Beat 1', stateCode: 'MP' },
+  'Mr. Nitin Jain : NITIN': { route: 'Ujjain Central Route', stateCode: 'MP' },
+  'Jaya Vishwakarma : JAYA': { route: 'Dewas Industrial Beat', stateCode: 'MP' },
+  'MANJU PATEL : MANJU': { route: 'Ratlam City Beat', stateCode: 'MP' },
+  'NANDANI KUSHWAHA : NANDANI': { route: 'Indore North', stateCode: 'MP' },
+  'NIKITA YADAV : NYNB': { route: 'Gwalior Main Market', stateCode: 'MP' },
+};
+
+export function formatINR(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return `₹${Math.round(safe).toLocaleString('en-IN')}`;
+}
+
+export function formatReadableDate(isoString: string): string {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return isoString;
+  const day = String(d.getDate()).padStart(2, '0');
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return `${day} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export function parseItemsOrderedString(raw: string): Array<{
+  id: string;
+  name: string;
+  unit: string;
+  qty: number;
+  price: number;
+}> {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part, idx) => {
+      const m = part.match(/^(.*?)\s*[x×]\s*(\d+)\s*$/i);
+      if (m) {
+        return {
+          id: `item-parsed-${idx}`,
+          name: m[1].trim(),
+          unit: 'Unit',
+          qty: Math.max(1, Number(m[2]) || 1),
+          price: 0,
+        };
+      }
+      return {
+        id: `item-parsed-${idx}`,
+        name: part,
+        unit: 'Unit',
+        qty: 1,
+        price: 0,
+      };
+    });
+}
+
+
 export const SEED_DEALERS: DealerRecord[] = [
   {
     id: 'dlr-ag-1',

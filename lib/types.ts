@@ -52,6 +52,24 @@ export interface DealerRecord {
   updatedAt: string;
 }
 
+export interface OrderItem {
+  id: string;
+  name: string;
+  unit: string;
+  qty: number;
+  price: number;
+}
+
+export interface ExpenseLineItem {
+  id: string;
+  category: Exclude<ExpenseCategory, ''>;
+  amount: number;
+  fuelExpense?: number;
+  hotelName?: string;
+  stayNights?: number;
+  description?: string;
+}
+
 export interface CallLogRecord {
   id: string;
   callId: string;
@@ -65,6 +83,7 @@ export interface CallLogRecord {
   buyerCategory: string;
   liveDemoShown: 'Yes' | 'No' | '';
   itemsOrdered: string;
+  orderItems?: OrderItem[];
   orderValuePreGst: number;
   paymentCollected: number;
   callOutcome: CallOutcome;
@@ -73,7 +92,9 @@ export interface CallLogRecord {
   callNotes: string;
   nextAction: string;
   gpsLocation: string;
+  locationLabel?: string;
   shopPhoto?: string; // Compressed JPEG data URL, stored with the D1 call record
+  verifiedAt?: string;
   remarks?: string;
   dispatchSent?: string;
   createdAt: string;
@@ -92,11 +113,31 @@ export interface ExpenseRecord {
   odoEndKm?: number | null;
   fuelExpense?: number;
   hotelFoodExpense?: number;
+  hotelName?: string;
+  stayNights?: number;
+  items?: ExpenseLineItem[];
   odoBillPhoto?: string;
   gpsCheckIn?: string;
+  locationLabel?: string;
   remarks: string;
+  isDraft?: boolean;
   createdAt: string;
 }
 
 export type PrimarySection = 'dealers' | 'visits' | 'expenses' | 'assistant';
-export type ActiveFormKind = 'dealer' | 'call' | 'expense';
+export type ActiveFormKind =
+  | 'dealer'
+  | 'call'
+  | 'verification'
+  | 'order'
+  | 'outcome'
+  | 'expense';
+
+export type BottomTabId = 'home' | 'dealers' | 'reports' | 'profile';
+export type HomeHubTheme =
+  | 'shop'
+  | 'verification'
+  | 'order'
+  | 'outcome'
+  | 'expense';
+

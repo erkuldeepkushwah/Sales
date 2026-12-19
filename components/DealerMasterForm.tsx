@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
+import { Calendar, MapPin, Minus, Plus, Save, Store } from 'lucide-react';
 import { BuyerCategory, DealerRecord, DealerTier, StateCode } from '@/lib/types';
 import {
   BUYER_CATEGORY_OPTIONS,
@@ -16,6 +16,7 @@ interface DealerMasterFormProps {
   onChange: (updated: DealerRecord) => void;
   onOpenCityPicker: () => void;
   onNotify: (message: string) => void;
+  onSave?: () => void;
   validationErrors: {
     dealerId?: boolean;
     shopName?: boolean;
@@ -28,6 +29,7 @@ export default function DealerMasterForm({
   onChange,
   onOpenCityPicker,
   onNotify,
+  onSave,
   validationErrors,
 }: DealerMasterFormProps) {
   const [outstandingInput, setOutstandingInput] = useState<string>(
@@ -94,57 +96,69 @@ export default function DealerMasterForm({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Dealer_ID* */}
+    <div className="space-y-4 pb-6">
+      <div className="px-3.5 py-3 rounded-2xl bg-[#EAF2FF] border border-[#CFE0FF] flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-white text-[#0B6EF3] flex items-center justify-center shrink-0">
+          <Store className="w-5 h-5" />
+        </div>
+        <div>
+          <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
+            Dealer Master Details
+          </h3>
+          <p className="text-[12px] text-[#476088]">
+            Create or update dealer profile
+          </p>
+        </div>
+      </div>
+
+      {/* Dealer ID */}
       <div>
         <label
           htmlFor="field-dealer-id"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Dealer_ID<span className="text-[#2B73C7] ml-0.5">*</span>
+          Dealer ID <span className="text-[#DC2626]">*</span>
         </label>
         <input
           id="field-dealer-id"
           type="text"
           value={formData.dealerId}
           onChange={(e) => onChange({ ...formData, dealerId: e.target.value })}
-          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] text-[16px] text-[#202124] tabular-nums focus:outline-none focus:border-[#2B73C7] transition-colors ${
-            validationErrors.dealerId ? 'border-[#D93025]' : 'border-[#C4C7CC]'
+          className={`w-full h-[46px] px-3.5 bg-white border rounded-xl text-[14.5px] font-medium text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3] ${
+            validationErrors.dealerId ? 'border-[#DC2626]' : 'border-[#CED9EA]'
           }`}
         />
       </div>
 
-      {/* Shop_Name */}
+      {/* Shop Name */}
       <div>
         <label
           htmlFor="field-shop-name"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Shop_Name
+          Shop Name <span className="text-[#DC2626]">*</span>
         </label>
         <input
           id="field-shop-name"
           type="text"
           value={formData.shopName}
           onChange={(e) => onChange({ ...formData, shopName: e.target.value })}
-          className={`w-full h-[48px] px-3.5 bg-white border rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors ${
-            validationErrors.shopName ? 'border-[#D93025]' : 'border-[#C4C7CC]'
+          className={`w-full h-[46px] px-3.5 bg-white border rounded-xl text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3] ${
+            validationErrors.shopName ? 'border-[#DC2626]' : 'border-[#CED9EA]'
           }`}
         />
         {validationErrors.shopName && (
-          <p className="mt-1 text-[12.5px] text-[#D93025]">
-            Shop_Name is required
-          </p>
+          <p className="mt-1 text-[12px] text-[#DC2626]">Shop Name is required</p>
         )}
       </div>
 
-      {/* Contact_Person */}
+      {/* Contact Person */}
       <div>
         <label
           htmlFor="field-contact-person"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Contact_Person
+          Contact Person
         </label>
         <input
           id="field-contact-person"
@@ -153,7 +167,7 @@ export default function DealerMasterForm({
           onChange={(e) =>
             onChange({ ...formData, contactPerson: e.target.value })
           }
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+          className="w-full h-[46px] px-3.5 bg-white border border-[#CED9EA] rounded-xl text-[14.5px] text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
         />
       </div>
 
@@ -161,7 +175,7 @@ export default function DealerMasterForm({
       <div>
         <label
           htmlFor="field-address"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
           Address
         </label>
@@ -170,14 +184,14 @@ export default function DealerMasterForm({
           type="text"
           value={formData.address}
           onChange={(e) => onChange({ ...formData, address: e.target.value })}
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7] transition-colors"
+          className="w-full h-[46px] px-3.5 bg-white border border-[#CED9EA] rounded-xl text-[14.5px] text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
         />
       </div>
 
-      {/* State_Code */}
+      {/* State Code */}
       <div>
-        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          State_Code
+        <label className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5">
+          State Code
         </label>
         <div className="grid grid-cols-6 gap-2">
           {STATE_CODES.map((code) => {
@@ -192,10 +206,10 @@ export default function DealerMasterForm({
                     stateCode: (isSelected ? '' : code) as StateCode,
                   })
                 }
-                className={`h-[48px] rounded-[4px] border text-[15px] transition-colors ${
+                className={`h-[44px] rounded-xl border text-[13.5px] font-bold transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#EBF3FC] border-[#2B73C7] text-[#1E5AA8] font-medium'
-                    : 'bg-[#F5F6F7] border-[#E2E4E8] text-[#3C4043] hover:bg-[#ECEEF1]'
+                    ? 'bg-[#0B6EF3] border-[#0B6EF3] text-white'
+                    : 'bg-[#F5F8FD] border-[#DCE6F5] text-[#0A2E6E] hover:bg-[#EAF2FF]'
                 }`}
               >
                 {code}
@@ -205,15 +219,15 @@ export default function DealerMasterForm({
         </div>
       </div>
 
-      {/* City_District with + button */}
+      {/* City / District */}
       <div>
         <label
           htmlFor="field-city-district"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          City_District
+          City / District
         </label>
-        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+        <div className="w-full h-[46px] bg-white border border-[#CED9EA] focus-within:border-[#0B6EF3] rounded-xl flex items-center overflow-hidden">
           <input
             id="field-city-district"
             type="text"
@@ -224,15 +238,15 @@ export default function DealerMasterForm({
                 cityDistrict: e.target.value.toUpperCase(),
               })
             }
-            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] bg-transparent focus:outline-none"
+            className="flex-1 h-full px-3.5 text-[14.5px] text-[#0A2E6E] bg-transparent focus:outline-none"
           />
           <button
             type="button"
             onClick={onOpenCityPicker}
-            aria-label="Pick or add City_District"
-            className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] hover:bg-[#F5F6F7] transition-colors shrink-0"
+            aria-label="Pick or add City"
+            className="w-[46px] h-full flex items-center justify-center text-[#0B6EF3] hover:bg-[#EAF2FF] cursor-pointer"
           >
-            <Plus className="w-[20px] h-[20px] stroke-[2.25]" />
+            <Plus className="w-5 h-5" />
           </button>
         </div>
       </div>
@@ -241,7 +255,7 @@ export default function DealerMasterForm({
       <div>
         <label
           htmlFor="field-gstin"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
           GSTIN
         </label>
@@ -253,55 +267,42 @@ export default function DealerMasterForm({
           onChange={(e) =>
             onChange({ ...formData, gstin: e.target.value.toUpperCase() })
           }
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] font-mono tracking-wide focus:outline-none focus:border-[#2B73C7] transition-colors"
+          className="w-full h-[46px] px-3.5 bg-white border border-[#CED9EA] rounded-xl text-[14px] text-[#0A2E6E] font-mono tracking-wide focus:outline-none focus:border-[#0B6EF3]"
         />
       </div>
 
-      {/* Buyer_Category */}
+      {/* Buyer Category */}
       <div>
         <label
           htmlFor="field-buyer-category"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Buyer_Category
+          Buyer Category
         </label>
-        <div className="relative">
-          <select
-            id="field-buyer-category"
-            value={formData.buyerCategory}
-            onChange={(e) =>
-              onChange({
-                ...formData,
-                buyerCategory: e.target.value as BuyerCategory,
-              })
-            }
-            className="w-full h-[48px] pl-3.5 pr-10 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] appearance-none focus:outline-none focus:border-[#2B73C7] transition-colors cursor-pointer"
-          >
-            <option value=""></option>
-            {BUYER_CATEGORY_OPTIONS.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-          <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center">
-            <svg
-              width="10"
-              height="6"
-              viewBox="0 0 10 6"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path d="M0 0.5L5 5.5L10 0.5H0Z" fill="#5F6368" />
-            </svg>
-          </span>
-        </div>
+        <select
+          id="field-buyer-category"
+          value={formData.buyerCategory}
+          onChange={(e) =>
+            onChange({
+              ...formData,
+              buyerCategory: e.target.value as BuyerCategory,
+            })
+          }
+          className="w-full h-[46px] px-3.5 bg-white border border-[#CED9EA] rounded-xl text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+        >
+          <option value="">Select Category</option>
+          {BUYER_CATEGORY_OPTIONS.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Dealer_Tier */}
+      {/* Dealer Tier */}
       <div>
-        <label className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5">
-          Dealer_Tier
+        <label className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5">
+          Dealer Tier
         </label>
         <div className="grid grid-cols-3 gap-2">
           {DEALER_TIER_OPTIONS.map((tier) => {
@@ -316,10 +317,10 @@ export default function DealerMasterForm({
                     dealerTier: (isSelected ? '' : tier) as DealerTier,
                   })
                 }
-                className={`h-[48px] px-2 rounded-[4px] border text-[14.5px] transition-colors whitespace-nowrap truncate ${
+                className={`h-[44px] px-2 rounded-xl border text-[12.5px] font-bold transition-colors whitespace-nowrap truncate cursor-pointer ${
                   isSelected
-                    ? 'bg-[#EBF3FC] border-[#2B73C7] text-[#1E5AA8] font-medium'
-                    : 'bg-[#F5F6F7] border-[#E2E4E8] text-[#3C4043] hover:bg-[#ECEEF1]'
+                    ? 'bg-[#0B6EF3] border-[#0B6EF3] text-white'
+                    : 'bg-[#F5F8FD] border-[#DCE6F5] text-[#0A2E6E] hover:bg-[#EAF2FF]'
                 }`}
               >
                 {tier}
@@ -329,21 +330,22 @@ export default function DealerMasterForm({
         </div>
       </div>
 
-      {/* Opening_Outstanding* */}
+      {/* Opening Outstanding */}
       <div>
         <label
           htmlFor="field-opening-outstanding"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Opening_Outstanding<span className="text-[#2B73C7] ml-0.5">*</span>
+          Opening Outstanding <span className="text-[#DC2626]">*</span>
         </label>
         <div
-          className={`w-full h-[48px] bg-white border rounded-[4px] flex items-center overflow-hidden transition-colors ${
+          className={`w-full h-[46px] bg-white border rounded-xl flex items-center overflow-hidden ${
             validationErrors.openingOutstanding
-              ? 'border-[#D93025]'
-              : 'border-[#C4C7CC] focus-within:border-[#2B73C7]'
+              ? 'border-[#DC2626]'
+              : 'border-[#CED9EA] focus-within:border-[#0B6EF3]'
           }`}
         >
+          <span className="pl-3.5 text-[#0A2E6E] font-bold">₹</span>
           <input
             id="field-opening-outstanding"
             type="number"
@@ -373,37 +375,34 @@ export default function DealerMasterForm({
               setIsEditingAmount(false);
               setOutstandingInput(formData.openingOutstanding.toFixed(2));
             }}
-            placeholder="0.00"
-            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="flex-1 h-full px-2.5 text-[14.5px] font-semibold text-[#0A2E6E] tabular-nums bg-transparent focus:outline-none"
           />
           <button
             type="button"
             onClick={() => handleStepAmount(-100)}
-            aria-label="Decrease Opening Outstanding"
-            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0"
+            className="w-[42px] h-full flex items-center justify-center text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
           >
-            <Minus className="w-[18px] h-[18px] stroke-[2.25]" />
+            <Minus className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => handleStepAmount(100)}
-            aria-label="Increase Opening Outstanding"
-            className="w-[44px] h-full flex items-center justify-center text-[#5F6368] hover:bg-[#F5F6F7] active:bg-[#E8EAED] transition-colors shrink-0 mr-0.5"
+            className="w-[42px] h-full flex items-center justify-center text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
           >
-            <Plus className="w-[18px] h-[18px] stroke-[2.25]" />
+            <Plus className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Shop_LatLong */}
+      {/* Shop GPS */}
       <div>
         <label
           htmlFor="field-shop-latlong"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Shop_LatLong
+          Shop GPS Location
         </label>
-        <div className="w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+        <div className="w-full h-[46px] bg-white border border-[#CED9EA] focus-within:border-[#0B6EF3] rounded-xl flex items-center overflow-hidden">
           <input
             id="field-shop-latlong"
             type="text"
@@ -411,49 +410,43 @@ export default function DealerMasterForm({
             onChange={(e) =>
               onChange({ ...formData, shopLatLong: e.target.value })
             }
-            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none"
+            className="flex-1 h-full px-3.5 text-[14.5px] text-[#0A2E6E] tabular-nums focus:outline-none"
           />
           <button
             type="button"
             onClick={handleCaptureLocation}
             disabled={locating}
             aria-label="Capture GPS location"
-            title="Capture current GPS coordinates"
-            className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] hover:bg-[#F5F6F7] transition-colors shrink-0"
+            className="w-[46px] h-full flex items-center justify-center text-[#0B6EF3] hover:bg-[#EAF2FF] cursor-pointer"
           >
-            <MapPin
-              className={`w-[19px] h-[19px] fill-current ${
-                locating ? 'animate-pulse text-[#2B73C7]' : ''
-              }`}
-            />
+            <MapPin className={`w-5 h-5 ${locating ? 'animate-pulse' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* Last_Visit_Date */}
+      {/* Last Visit Date */}
       <div>
         <label
           htmlFor="field-last-visit-date"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Last_Visit_Date
+          Last Visit Date
         </label>
-        <div className="relative w-full h-[48px] bg-white border border-[#C4C7CC] focus-within:border-[#2B73C7] rounded-[4px] flex items-center overflow-hidden transition-colors">
+        <div className="relative w-full h-[46px] bg-white border border-[#CED9EA] rounded-xl flex items-center overflow-hidden">
           <input
             id="field-last-visit-date"
             type="text"
             readOnly
             onClick={handleOpenDatePicker}
             value={formatAppSheetDateTime(formData.lastVisitDate)}
-            className="flex-1 h-full px-3.5 text-[15.5px] text-[#202124] tabular-nums bg-transparent focus:outline-none cursor-pointer"
+            className="flex-1 h-full px-3.5 text-[14px] text-[#0A2E6E] tabular-nums cursor-pointer focus:outline-none"
           />
           <button
             type="button"
             onClick={handleOpenDatePicker}
-            aria-label="Select Last Visit Date"
-            className="w-[46px] h-full flex items-center justify-center text-[#5F6368] hover:text-[#2B73C7] hover:bg-[#F5F6F7] transition-colors shrink-0"
+            className="w-[46px] h-full flex items-center justify-center text-[#0B6EF3] hover:bg-[#EAF2FF] cursor-pointer"
           >
-            <Calendar className="w-[19px] h-[19px]" />
+            <Calendar className="w-5 h-5" />
           </button>
           <input
             ref={dateInputRef}
@@ -471,13 +464,13 @@ export default function DealerMasterForm({
         </div>
       </div>
 
-      {/* Phone_Number */}
+      {/* Phone Number */}
       <div>
         <label
           htmlFor="field-contact-phone"
-          className="block text-[14.5px] font-normal text-[#3C4043] mb-1.5"
+          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
         >
-          Phone_Number
+          Phone Number
         </label>
         <input
           id="field-contact-phone"
@@ -487,9 +480,20 @@ export default function DealerMasterForm({
             onChange({ ...formData, contactPhone: e.target.value })
           }
           placeholder="10-digit mobile"
-          className="w-full h-[48px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15.5px] text-[#202124] tabular-nums placeholder:text-[#9AA0A6] focus:outline-none focus:border-[#2B73C7] transition-colors"
+          className="w-full h-[46px] px-3.5 bg-white border border-[#CED9EA] rounded-xl text-[14.5px] text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3]"
         />
       </div>
+
+      {onSave && (
+        <button
+          type="button"
+          onClick={onSave}
+          className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
+        >
+          <Save className="w-5 h-5" />
+          <span>Save Dealer</span>
+        </button>
+      )}
     </div>
   );
 }

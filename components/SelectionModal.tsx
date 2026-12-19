@@ -99,13 +99,13 @@ function SelectionModalDialog({
       exit={{ opacity: 0, scale: 0.97, y: 8 }}
       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       onClick={(e) => e.stopPropagation()}
-      className="bg-white w-full max-w-[400px] h-[84vh] max-h-[680px] rounded-[4px] shadow-2xl flex flex-col overflow-hidden"
+      className="bg-white w-full max-w-[400px] h-[84vh] max-h-[680px] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
     >
       {/* Modal Title */}
       <div className="px-6 pt-5 pb-3 shrink-0">
         <h2
           id="selection-modal-title"
-          className="text-[20px] font-bold text-[#202124] leading-tight tracking-[-0.01em]"
+          className="text-[19px] font-bold text-[#0A2E6E] leading-tight tracking-[-0.01em]"
         >
           {title}
         </h2>
@@ -119,25 +119,25 @@ function SelectionModalDialog({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search"
+            placeholder="Search..."
             aria-label={`Search ${title}`}
-            className="w-full h-[44px] px-3.5 bg-white border border-[#C4C7CC] rounded-[4px] text-[15px] text-[#202124] placeholder:text-[#757575] focus:outline-none focus:border-[#2B73C7] transition-colors"
+            className="w-full h-[44px] px-3.5 bg-[#F8FAFD] border border-[#CED9EA] rounded-xl text-[14.5px] text-[#0A2E6E] placeholder:text-[#7A8FA8] focus:outline-none focus:border-[#0B6EF3] transition-colors"
           />
         </div>
       )}
 
       {/* Radio Options List */}
-      <div className="flex-1 overflow-y-auto px-6 py-1">
+      <div className="flex-1 overflow-y-auto fs-scroll px-6 py-1">
         {filteredOptions.length === 0 ? (
           <div className="py-10 text-center">
-            <p className="text-[14px] text-[#5F6368]">
+            <p className="text-[14px] text-[#52698E]">
               No matching options found.
             </p>
             {allowCustomAdd && trimmedQuery && !hasExactMatch && onAddCustom && (
               <button
                 type="button"
                 onClick={handleAddAndSelect}
-                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-[14px] font-medium text-[#2B73C7] hover:bg-[#EBF3FC] rounded-[4px] min-h-[44px] transition-colors"
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-[14px] font-semibold text-[#0B6EF3] hover:bg-[#EAF2FF] rounded-xl min-h-[44px] transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add &ldquo;{trimmedQuery}&rdquo;</span>
@@ -153,19 +153,21 @@ function SelectionModalDialog({
                 type="button"
                 onClick={() => setPendingValue(option)}
                 onDoubleClick={() => onConfirm(option)}
-                className="w-full flex items-start gap-5 py-3 text-left min-h-[48px] hover:bg-[#F8F9FA] active:bg-[#F1F3F4] -mx-2 px-2 rounded-[4px] transition-colors"
+                className={`w-full flex items-center gap-4 py-3 text-left min-h-[48px] -mx-2 px-3 rounded-xl transition-colors cursor-pointer ${
+                  isSelected ? 'bg-[#EAF2FF]' : 'hover:bg-[#F5F8FD]'
+                }`}
               >
                 <span
-                  className={`w-[22px] h-[22px] rounded-full border-2 shrink-0 mt-[1px] flex items-center justify-center transition-colors ${
-                    isSelected ? 'border-[#2B73C7]' : 'border-[#5F6368]'
+                  className={`w-[20px] h-[20px] rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
+                    isSelected ? 'border-[#0B6EF3]' : 'border-[#8FA3C2]'
                   }`}
                   aria-hidden="true"
                 >
                   {isSelected && (
-                    <span className="w-[11px] h-[11px] rounded-full bg-[#2B73C7]" />
+                    <span className="w-[10px] h-[10px] rounded-full bg-[#0B6EF3]" />
                   )}
                 </span>
-                <span className="text-[15.5px] leading-[1.35] text-[#202124] font-normal break-words">
+                <span className="text-[14.5px] leading-[1.35] text-[#0A2E6E] font-medium break-words">
                   {option}
                 </span>
               </button>
@@ -175,7 +177,7 @@ function SelectionModalDialog({
       </div>
 
       {/* Sticky Bottom Footer with Done */}
-      <div className="px-6 py-3 flex items-center justify-between bg-white shrink-0 border-t border-[#F1F3F4]">
+      <div className="px-6 py-3 flex items-center justify-between bg-white shrink-0 border-t border-[#E6ECF5]">
         <div>
           {allowCustomAdd &&
             trimmedQuery &&
@@ -185,7 +187,7 @@ function SelectionModalDialog({
               <button
                 type="button"
                 onClick={handleAddAndSelect}
-                className="inline-flex items-center gap-1 px-2.5 py-2 text-[14px] font-medium text-[#2B73C7] hover:bg-[#EBF3FC] rounded-[4px] min-h-[44px] transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-2 text-[13.5px] font-semibold text-[#0B6EF3] hover:bg-[#EAF2FF] rounded-xl min-h-[44px] transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add new</span>
@@ -195,7 +197,7 @@ function SelectionModalDialog({
         <button
           type="button"
           onClick={() => onConfirm(pendingValue)}
-          className="px-4 py-2 text-[15.5px] font-medium text-[#2B73C7] hover:bg-[#EBF3FC] active:bg-[#DCEAF9] rounded-[4px] min-h-[44px] transition-colors whitespace-nowrap shrink-0"
+          className="px-5 py-2 text-[14.5px] font-bold text-white bg-[#0B357A] hover:bg-[#082860] rounded-xl min-h-[42px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Done
         </button>

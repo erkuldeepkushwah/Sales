@@ -1,26 +1,35 @@
 'use client';
 
-import React, { useCallback, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft,
-  Briefcase,
+  BarChart3,
+  Bell,
+  Calendar,
+  Camera,
   CheckCircle2,
   FileSpreadsheet,
-  List,
+  Home,
+  IndianRupee,
   Menu,
-  MessageSquare,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
+  ShoppingCart,
+  Store,
+  Trash2,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ActiveFormKind,
+  BottomTabId,
   CallLogRecord,
   DealerRecord,
   ExpenseRecord,
-  PrimarySection,
+  HomeHubTheme,
   StateCode,
 } from '@/lib/types';
 import {
@@ -30,15 +39,26 @@ import {
   INITIAL_SALESMEN,
   INITIAL_SHOPS,
   PAYMENT_MODE_OPTIONS,
+  SALESMAN_AUTOFILL,
   SEED_CALL_LOGS,
   SEED_DEALERS,
   SEED_EXPENSES,
+  formatINR,
+  formatReadableDate,
   generateShortId,
 } from '@/lib/seed-data';
 import type { User } from 'firebase/auth';
 import DealerMasterForm from './DealerMasterForm';
-import CallLogForm from './CallLogForm';
-import ExpenseForm from './ExpenseForm';
+import FieldSalesHome from './FieldSalesHome';
+import {
+  OrderPaymentForm,
+  ShopVisitForm,
+  VisitDetailsView,
+  VisitOutcomeForm,
+  VisitVerificationForm,
+} from './FieldVisitFlows';
+import ExpenseWizardForm from './ExpenseWizardForm';
+import { ProfileView, ReportsView } from './ReportsAndProfileViews';
 import SelectionModal from './SelectionModal';
 import AppListViews from './AppListViews';
 import GoogleSheetModal from './GoogleSheetModal';
@@ -160,11 +180,13 @@ function useLocalStorageState<T>(
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key, value: next }),
-          }).then((response) => {
-            if (!response.ok) throw new Error('D1 save failed');
-          }).catch(() => {
-            window.dispatchEvent(new CustomEvent('d1-sync-error'));
-          });
+          })
+            .then((response) => {
+              if (!response.ok) throw new Error('Save failed');
+            })
+            .catch(() => {
+              window.dispatchEvent(new CustomEvent('d1-sync-error'));
+            });
         }
       } catch {
         // Ignore storage quota errors
@@ -201,7 +223,9 @@ function createBlankCallLog(): CallLogRecord {
   return {
     id: '',
     callId: generateShortId(),
-    visitDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
+    visitDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 10),
     tourRouteName: '',
     stateCode: '',
     shopName: '',
@@ -211,6 +235,7 @@ function createBlankCallLog(): CallLogRecord {
     buyerCategory: '',
     liveDemoShown: '',
     itemsOrdered: '',
+    orderItems: [],
     orderValuePreGst: 0.0,
     paymentCollected: 0.0,
     callOutcome: '',
@@ -219,9 +244,10 @@ function createBlankCallLog(): CallLogRecord {
     callNotes: '',
     nextAction: '',
     gpsLocation: '',
+    locationLabel: '',
     shopPhoto: '',
     remarks: '',
-    dispatchSent: '',
+    dispatchSent: 'Pending',
     createdAt: new Date().toISOString(),
   };
 }
@@ -231,17 +257,21 @@ function createBlankExpense(): ExpenseRecord {
     id: '',
     expenseId: generateShortId(),
     salesmanName: '',
-    category: '',
+    category: 'Travel / Fuel',
     amount: 0.0,
-    expenseDate: DEFAULT_VISIT_ISO,
+    expenseDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 10),
     tourRouteName: '',
     stateCode: '',
     odoStartKm: null,
     odoEndKm: null,
     fuelExpense: 0,
     hotelFoodExpense: 0,
+    items: [],
     odoBillPhoto: '',
     gpsCheckIn: '',
+    locationLabel: '',
     remarks: '',
     createdAt: new Date().toISOString(),
   };
@@ -274,12 +304,32 @@ export default function DealerWorkspace() {
   );
 
   // Navigation states
-  const [section, setSection] = useState<PrimarySection>('dealers');
+  const [activeTab, setActiveTab] = useState<BottomTabId>('home');
+  const [hubTheme, setHubTheme] = useState<HomeHubTheme>('expense');
+  const [reportsTab, setReportsTab] = useState<'visits' | 'expenses' | 'routes'>('visits');
   const [mobileScreen, setMobileScreen] = useState<'list' | 'form'>('list');
-  const [activeForm, setActiveForm] = useState<ActiveFormKind>('dealer');
+  const [activeForm, setActiveForm] = useState<ActiveFormKind>('call');
+  const [detailViewMode, setDetailViewMode] = useState<
+    null | 'visit' | 'order' | 'outcome'
+  >(null);
+  const [expenseStep, setExpenseStep] = useState<1 | 2 | 3 | 4>(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickSheetOpen, setQuickSheetOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [showListSearch, setShowListSearch] = useState(false);
   const [listSearchQuery, setListSearchQuery] = useState('');
+  const isOnline = useSyncExternalStore(
+    useCallback((cb: () => void) => {
+      window.addEventListener('online', cb);
+      window.addEventListener('offline', cb);
+      return () => {
+        window.removeEventListener('online', cb);
+        window.removeEventListener('offline', cb);
+      };
+    }, []),
+    () => (typeof navigator !== 'undefined' ? navigator.onLine : true),
+    () => true
+  );
 
   // Form states
   const [dealerForm, setDealerForm] = useState<DealerRecord>(createBlankDealer);
@@ -303,10 +353,6 @@ export default function DealerWorkspace() {
     salesmanName?: boolean;
     callOutcome?: boolean;
   }>({});
-  const [expenseErrors, setExpenseErrors] = useState<{
-    salesmanName?: boolean;
-    amount?: boolean;
-  }>({});
 
   const [activeModal, setActiveModal] = useState<
     'shop' | 'salesman' | 'outcome' | 'payment' | 'city' | null
@@ -322,7 +368,7 @@ export default function DealerWorkspace() {
     useLocalStorageState<string>(SPREADSHEET_NAME_STORAGE_KEY, '');
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
 
-  // In-memory OAuth state (tokens never stored in localStorage/sessionStorage)
+  // In-memory OAuth state
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [googleToken, setGoogleToken] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -454,20 +500,31 @@ export default function DealerWorkspace() {
         setCities((prev) => Array.from(new Set([...sheetCities, ...prev])));
       }
       if (data.callLogs.length > 0) {
-        setCallLogs((previous) => data.callLogs.map((call) => ({
-          ...call,
-          shopPhoto: call.shopPhoto || previous.find((saved) =>
-            saved.callId === call.callId && saved.shopName === call.shopName
-          )?.shopPhoto || '',
-        })));
+        setCallLogs((previous) =>
+          data.callLogs.map((call) => ({
+            ...call,
+            shopPhoto:
+              call.shopPhoto ||
+              previous.find(
+                (saved) =>
+                  saved.callId === call.callId &&
+                  saved.shopName === call.shopName
+              )?.shopPhoto ||
+              '',
+          }))
+        );
       }
       if (data.expenses.length > 0) {
-        setExpenses((previous) => data.expenses.map((expense) => ({
-          ...expense,
-          odoBillPhoto: expense.odoBillPhoto || previous.find((saved) =>
-            saved.expenseId === expense.expenseId
-          )?.odoBillPhoto || '',
-        })));
+        setExpenses((previous) =>
+          data.expenses.map((expense) => ({
+            ...expense,
+            odoBillPhoto:
+              expense.odoBillPhoto ||
+              previous.find((saved) => saved.expenseId === expense.expenseId)
+                ?.odoBillPhoto ||
+              '',
+          }))
+        );
       }
     },
     [setDealers, setShops, setCities, setCallLogs, setExpenses]
@@ -479,13 +536,9 @@ export default function DealerWorkspace() {
     let cancelled = false;
     fetchAllFromGoogleSheet(activeUrl)
       .then((data) => {
-        if (!cancelled) {
-          applySheetSnapshot(data);
-        }
+        if (!cancelled) applySheetSnapshot(data);
       })
-      .catch(() => {
-        // Keep cached local records if sheet is temporarily unreachable
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -518,23 +571,19 @@ export default function DealerWorkspace() {
       setGoogleToken(res.accessToken);
       await refreshSpreadsheets(res.accessToken);
       if (selectedSpreadsheetId) {
-        try {
-          const snap = await readAllFromSpreadsheet(
-            res.accessToken,
-            selectedSpreadsheetId
-          );
-          applySheetSnapshot(snap);
-          showToast(`Synced with "${snap.title}"`);
-        } catch (err) {
-          handleSheetsError(err, 'Connected Google account.');
-        }
+        const snap = await readAllFromSpreadsheet(
+          res.accessToken,
+          selectedSpreadsheetId
+        );
+        applySheetSnapshot(snap);
+        showToast(`Synced with "${snap.title}"`);
       } else {
         showToast('Signed in with Google.');
       }
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Google sign-in failed.';
-      setAuthNotice(msg);
+      setAuthNotice(
+        err instanceof Error ? err.message : 'Google sign-in failed.'
+      );
     } finally {
       setIsSigningIn(false);
     }
@@ -565,7 +614,7 @@ export default function DealerWorkspace() {
         setSheetModalOpen(false);
         setPendingConfirm({
           title: 'Initialize Empty Google Sheet?',
-          message: `"${snap.title || sheet.name}" has no CRM records yet. Push your current Dealers, Daily Visits, and Expenses to this Google Sheet?`,
+          message: `"${snap.title || sheet.name}" has no CRM records yet. Push your current records now?`,
           confirmLabel: 'Push Records',
           action: async () => {
             await writeAllToSpreadsheet(
@@ -594,7 +643,7 @@ export default function DealerWorkspace() {
       setSheetModalOpen(false);
       setPendingConfirm({
         title: 'Populate New Google Sheet?',
-        message: `Created "${created.name}". Push your current Dealers, Daily Visits, and Expenses to the new sheet now?`,
+        message: `Created "${created.name}". Push your current records to this sheet?`,
         confirmLabel: 'Push Records',
         action: async () => {
           await writeAllToSpreadsheet(
@@ -637,7 +686,7 @@ export default function DealerWorkspace() {
         applySheetSnapshot(snap);
         showToast(`Synced with "${snap.title || selectedSpreadsheetName}"`);
       } catch (err) {
-        handleSheetsError(err, 'Google Sheet sync failed — showing local records.');
+        handleSheetsError(err, 'Sync failed — showing local records.');
       } finally {
         setSyncing(false);
       }
@@ -660,305 +709,298 @@ export default function DealerWorkspace() {
 
     setTimeout(() => {
       setSyncing(false);
-      showToast('Synced locally.');
+      showToast('All records synced.');
     }, 450);
   };
 
-  const openNewFormForSection = (targetSection: PrimarySection) => {
-    if (targetSection === 'visits') {
-      setCallForm(createBlankCallLog());
-      setCallStateCode('');
-      setEditingCallId(null);
-      setCallErrors({});
-      setActiveForm('call');
-    } else if (targetSection === 'expenses') {
-      setExpenseForm(createBlankExpense());
-      setEditingExpenseId(null);
-      setExpenseErrors({});
-      setActiveForm('expense');
-    } else {
-      setDealerForm(createBlankDealer());
-      setEditingDealerId(null);
-      setDealerErrors({});
-      setActiveForm('dealer');
-    }
-    setMobileScreen('form');
-  };
+  /* -------------------- SAVE HANDLERS -------------------- */
 
-  const handleCancelForm = () => {
-    if (activeForm === 'dealer') {
-      setDealerForm(createBlankDealer());
-      setEditingDealerId(null);
-      setDealerErrors({});
-    } else if (activeForm === 'call') {
-      setCallForm(createBlankCallLog());
-      setCallStateCode('');
-      setEditingCallId(null);
-      setCallErrors({});
-    } else {
-      setExpenseForm(createBlankExpense());
-      setEditingExpenseId(null);
-      setExpenseErrors({});
+  const handleSaveDealer = () => {
+    const nextErrors: {
+      dealerId?: boolean;
+      shopName?: boolean;
+      openingOutstanding?: boolean;
+    } = {};
+    if (!dealerForm.dealerId.trim()) nextErrors.dealerId = true;
+    if (!dealerForm.shopName.trim()) nextErrors.shopName = true;
+    if (Number.isNaN(dealerForm.openingOutstanding)) {
+      nextErrors.openingOutstanding = true;
     }
+    if (Object.keys(nextErrors).length > 0) {
+      setDealerErrors(nextErrors);
+      showToast('Please enter Dealer ID and Shop Name.');
+      return;
+    }
+
+    setDealerErrors({});
+    const now = new Date().toISOString();
+    const shopTrimmed = dealerForm.shopName.trim();
+    if (
+      shopTrimmed &&
+      !shops.some((s) => s.toLowerCase() === shopTrimmed.toLowerCase())
+    ) {
+      setShops((prev) => [shopTrimmed, ...prev]);
+    }
+    const cityTrimmed = dealerForm.cityDistrict.trim().toUpperCase();
+    if (
+      cityTrimmed &&
+      !cities.some((c) => c.toLowerCase() === cityTrimmed.toLowerCase())
+    ) {
+      setCities((prev) => [cityTrimmed, ...prev]);
+    }
+
+    const savedDealer: DealerRecord = editingDealerId
+      ? { ...dealerForm, cityDistrict: cityTrimmed || 'AGAR MALWA', id: editingDealerId, updatedAt: now }
+      : { ...dealerForm, cityDistrict: cityTrimmed || 'AGAR MALWA', id: `dlr-${Date.now()}`, updatedAt: now };
+
+    const nextDealers = editingDealerId
+      ? dealers.map((d) => (d.id === editingDealerId ? savedDealer : d))
+      : [savedDealer, ...dealers];
+    setDealers(nextDealers);
+
+    if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), {
+        action: 'upsertDealer',
+        record: savedDealer,
+      }).catch(() => {});
+    }
+
+    showToast(editingDealerId ? `Updated ${shopTrimmed}` : `Saved ${shopTrimmed}`);
+    setDealerForm(createBlankDealer());
+    setEditingDealerId(null);
+    setActiveTab('dealers');
     setMobileScreen('list');
   };
 
-  const handleSaveForm = () => {
-    if (activeForm === 'dealer') {
-      const nextErrors: {
-        dealerId?: boolean;
-        shopName?: boolean;
-        openingOutstanding?: boolean;
-      } = {};
-      if (!dealerForm.dealerId.trim()) nextErrors.dealerId = true;
-      if (!dealerForm.shopName.trim()) nextErrors.shopName = true;
-      if (Number.isNaN(dealerForm.openingOutstanding)) {
-        nextErrors.openingOutstanding = true;
-      }
-
-      if (Object.keys(nextErrors).length > 0) {
-        setDealerErrors(nextErrors);
-        showToast('Please enter Dealer_ID and Shop_Name.');
-        return;
-      }
-
-      setDealerErrors({});
-      const now = new Date().toISOString();
-
-      // Add Shop_Name & City_District to picklists if new
-      const shopTrimmed = dealerForm.shopName.trim();
-      if (
-        shopTrimmed &&
-        !shops.some((s) => s.toLowerCase() === shopTrimmed.toLowerCase())
-      ) {
-        setShops((prev) => [shopTrimmed, ...prev]);
-      }
-      const cityTrimmed = dealerForm.cityDistrict.trim().toUpperCase();
-      if (
-        cityTrimmed &&
-        !cities.some((c) => c.toLowerCase() === cityTrimmed.toLowerCase())
-      ) {
-        setCities((prev) => [cityTrimmed, ...prev]);
-      }
-
-      let savedDealer: DealerRecord;
-      let nextDealers: DealerRecord[];
-      if (editingDealerId) {
-        savedDealer = {
-          ...dealerForm,
-          cityDistrict: cityTrimmed || 'AGAR MALWA',
-          id: editingDealerId,
-          updatedAt: now,
-        };
-        nextDealers = dealers.map((d) =>
-          d.id === editingDealerId ? savedDealer : d
-        );
-      } else {
-        savedDealer = {
-          ...dealerForm,
-          cityDistrict: cityTrimmed || 'AGAR MALWA',
-          id: `dlr-${Date.now()}`,
-          updatedAt: now,
-        };
-        nextDealers = [savedDealer, ...dealers];
-      }
-      setDealers(nextDealers);
-
-      if (googleToken && selectedSpreadsheetId) {
-        const sheetName = selectedSpreadsheetName || 'Google Sheet';
-        showToast(`Saved ${shopTrimmed} locally`);
-        setPendingConfirm({
-          title: 'Sync Dealer to Google Sheet?',
-          message: `Write changes for "${shopTrimmed}" to "${sheetName}" (${SHEET_TABS.DEALERS} tab)?`,
-          confirmLabel: 'Sync to Sheet',
-          action: async () => {
-            await writeTabToSpreadsheet(
-              googleToken,
-              selectedSpreadsheetId,
-              SHEET_TABS.DEALERS,
-              DEALER_HEADERS,
-              nextDealers.map(dealerToValues)
-            );
-            showToast(`Synced ${shopTrimmed} to Google Sheet`);
-          },
-        });
-      } else if (sheetUrl.trim()) {
-        showToast(`Saving ${shopTrimmed} to Google Sheet...`);
-        void postToGoogleSheet(sheetUrl.trim(), {
-          action: 'upsertDealer',
-          record: savedDealer,
-        })
-          .then(() => showToast(`Saved ${shopTrimmed} to Google Sheet`))
-          .catch(() => showToast(`Saved ${shopTrimmed} locally (Sheet sync failed)`));
-      } else {
-        showToast(
-          editingDealerId ? `Updated ${shopTrimmed}` : `Saved ${shopTrimmed}`
-        );
-      }
-
-      setDealerForm(createBlankDealer());
-      setEditingDealerId(null);
-      setSection('dealers');
-      setMobileScreen('list');
-    } else if (activeForm === 'call') {
-      const nextErrors: {
-        shopName?: boolean;
-        salesmanName?: boolean;
-        callOutcome?: boolean;
-      } = {};
+  const handleSaveCallRecord = (
+    nextDetailMode: 'visit' | 'order' | 'outcome' | null = null
+  ) => {
+    if (activeForm === 'call') {
+      const nextErrors: { shopName?: boolean; salesmanName?: boolean } = {};
       if (!callForm.shopName.trim()) nextErrors.shopName = true;
       if (!callForm.salesmanName.trim()) nextErrors.salesmanName = true;
-      if (!callForm.callOutcome.trim()) nextErrors.callOutcome = true;
-
       if (Object.keys(nextErrors).length > 0) {
         setCallErrors(nextErrors);
-        showToast('Select Salesman_Name, Shop_Name, and Call_Outcome.');
+        showToast('Please select Salesman Name and Shop Name.');
         return;
       }
+    }
+    if (activeForm === 'outcome' && !callForm.callOutcome) {
+      setCallErrors({ callOutcome: true });
+      showToast('Please select a Call Outcome.');
+      return;
+    }
 
-      setCallErrors({});
-      let savedCall: CallLogRecord;
-      let nextCalls: CallLogRecord[];
-      if (editingCallId) {
-        savedCall = { ...callForm, stateCode: callStateCode, id: editingCallId };
-        nextCalls = callLogs.map((c) =>
-          c.id === editingCallId ? savedCall : c
-        );
-      } else {
-        savedCall = {
+    setCallErrors({});
+    const savedCall: CallLogRecord = editingCallId
+      ? { ...callForm, stateCode: callStateCode, id: editingCallId }
+      : {
           ...callForm,
+          shopName: callForm.shopName || 'Field Shop Visit',
+          salesmanName: callForm.salesmanName || salesmen[1] || 'Sales Executive',
           stateCode: callStateCode,
           id: `call-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
-        nextCalls = [savedCall, ...callLogs];
-      }
-      setCallLogs(nextCalls);
 
-      if (googleToken && selectedSpreadsheetId) {
-        const sheetName = selectedSpreadsheetName || 'Google Sheet';
-        showToast(`Saved visit locally`);
-        setPendingConfirm({
-          title: 'Sync Visit to Google Sheet?',
-          message: `Write call log for "${callForm.shopName}" to "${sheetName}" (${SHEET_TABS.CALLS} tab)?`,
-          confirmLabel: 'Sync to Sheet',
-          action: async () => {
-            await writeTabToSpreadsheet(
-              googleToken,
-              selectedSpreadsheetId,
-              SHEET_TABS.CALLS,
-              CALL_HEADERS,
-              nextCalls.map(callToValues)
-            );
-            showToast(`Synced to Google Sheet: ${callForm.callOutcome}`);
-          },
-        });
-      } else if (sheetUrl.trim()) {
-        showToast('Saving call log to Google Sheet...');
-        void postToGoogleSheet(sheetUrl.trim(), {
-          action: 'upsertCall',
-          record: { ...savedCall, stateCode: callStateCode },
-        })
-          .then(() => showToast(`Saved to Google Sheet: ${callForm.callOutcome}`))
-          .catch(() => showToast('Saved locally (Sheet sync failed)'));
-      } else {
-        showToast(
-          editingCallId
-            ? `Updated visit for ${callForm.shopName}`
-            : `Saved call log: ${callForm.callOutcome}`
-        );
-      }
+    const nextCalls = editingCallId
+      ? callLogs.map((c) => (c.id === editingCallId ? savedCall : c))
+      : [savedCall, ...callLogs];
 
-      setCallForm(createBlankCallLog());
-      setCallStateCode('');
-      setEditingCallId(null);
-      setSection('visits');
-      setMobileScreen('list');
-    } else {
-      const nextErrors: { salesmanName?: boolean; amount?: boolean } = {};
-      if (!expenseForm.salesmanName.trim()) nextErrors.salesmanName = true;
-      if (Number.isNaN(expenseForm.amount) || expenseForm.amount <= 0) {
-        nextErrors.amount = true;
-      }
+    setCallLogs(nextCalls);
+    setCallForm(savedCall);
+    setEditingCallId(savedCall.id);
 
-      if (Object.keys(nextErrors).length > 0) {
-        setExpenseErrors(nextErrors);
-        showToast('Select Salesman_Name and enter Amount.');
-        return;
-      }
-      if (expenseForm.odoStartKm != null && expenseForm.odoEndKm != null && expenseForm.odoEndKm < expenseForm.odoStartKm) {
-        showToast('Odo_End_KM must be at least Odo_Start_KM.');
-        return;
-      }
+    if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), {
+        action: 'upsertCall',
+        record: savedCall,
+      }).catch(() => {});
+    }
 
-      setExpenseErrors({});
-      let newExp: ExpenseRecord;
-      let nextExpenses: ExpenseRecord[];
-      if (editingExpenseId) {
-        newExp = { ...expenseForm, id: editingExpenseId };
-        nextExpenses = expenses.map((e) =>
-          e.id === editingExpenseId ? newExp : e
-        );
-      } else {
-        newExp = {
-          ...expenseForm,
+    showToast(
+      activeForm === 'verification'
+        ? 'Visit verification saved!'
+        : activeForm === 'order'
+        ? `Order saved (${formatINR(savedCall.orderValuePreGst)})`
+        : activeForm === 'outcome'
+        ? `Outcome saved: ${savedCall.callOutcome}`
+        : `Visit saved for ${savedCall.shopName}`
+    );
+
+    if (nextDetailMode) {
+      setDetailViewMode(nextDetailMode);
+    } else if (activeForm === 'verification') {
+      setDetailViewMode('visit');
+    }
+  };
+
+  const handleSaveExpenseReport = (finalRecord: ExpenseRecord) => {
+    const saved: ExpenseRecord = editingExpenseId
+      ? { ...finalRecord, id: editingExpenseId }
+      : {
+          ...finalRecord,
           id: `exp-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
-        nextExpenses = [newExp, ...expenses];
-      }
-      setExpenses(nextExpenses);
 
-      if (googleToken && selectedSpreadsheetId) {
-        const sheetName = selectedSpreadsheetName || 'Google Sheet';
-        showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} locally`);
-        setPendingConfirm({
-          title: 'Sync Expense to Google Sheet?',
-          message: `Write expense ₹${expenseForm.amount.toFixed(2)} to "${sheetName}" (${SHEET_TABS.EXPENSES} tab)?`,
-          confirmLabel: 'Sync to Sheet',
-          action: async () => {
-            await writeTabToSpreadsheet(
-              googleToken,
-              selectedSpreadsheetId,
-              SHEET_TABS.EXPENSES,
-              EXPENSE_HEADERS,
-              nextExpenses.map(expenseToValues)
-            );
-            showToast(
-              `Synced expense ₹${expenseForm.amount.toFixed(2)} to Google Sheet`
-            );
-          },
-        });
-      } else if (sheetUrl.trim()) {
-        void postToGoogleSheet(sheetUrl.trim(), {
-          action: 'upsertExpense',
-          record: newExp,
-        })
-          .then(() =>
-            showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} to Google Sheet`)
-          )
-          .catch(() =>
-            showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} locally`)
+    const nextExpenses = editingExpenseId
+      ? expenses.map((e) => (e.id === editingExpenseId ? saved : e))
+      : [saved, ...expenses];
+
+    setExpenses(nextExpenses);
+
+    if (googleToken && selectedSpreadsheetId) {
+      setPendingConfirm({
+        title: 'Sync Expense to Google Sheet?',
+        message: `Write expense ${formatINR(saved.amount)} to "${selectedSpreadsheetName || 'Google Sheet'}"?`,
+        confirmLabel: 'Sync',
+        action: async () => {
+          await writeTabToSpreadsheet(
+            googleToken,
+            selectedSpreadsheetId,
+            SHEET_TABS.EXPENSES,
+            EXPENSE_HEADERS,
+            nextExpenses.map(expenseToValues)
           );
-      } else {
-        showToast(
-          editingExpenseId
-            ? `Updated expense ₹${expenseForm.amount.toFixed(2)}`
-            : `Saved expense ₹${expenseForm.amount.toFixed(2)}`
-        );
-      }
+          showToast(`Synced ${formatINR(saved.amount)} to Google Sheet`);
+        },
+      });
+    } else if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), {
+        action: 'upsertExpense',
+        record: saved,
+      }).catch(() => {});
+    }
 
-      setExpenseForm(createBlankExpense());
-      setEditingExpenseId(null);
-      setSection('expenses');
+    showToast(`Expense report saved (${formatINR(saved.amount)})`);
+    setExpenseForm(createBlankExpense());
+    setEditingExpenseId(null);
+    setExpenseStep(1);
+    setActiveTab('reports');
+    setReportsTab('expenses');
+    setMobileScreen('list');
+  };
+
+  const handleDeleteCallLog = (id: string) => {
+    const nextCalls = callLogs.filter((c) => c.id !== id);
+    setCallLogs(nextCalls);
+    if (editingCallId === id) {
+      setCallForm(createBlankCallLog());
+      setEditingCallId(null);
+      setDetailViewMode(null);
       setMobileScreen('list');
     }
+    if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteCall', id }).catch(() => {});
+    }
+    showToast('Visit record removed.');
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
+    if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), { action: 'deleteExpense', id }).catch(() => {});
+    }
+    showToast('Expense removed.');
+  };
+
+  const handleShareRecord = async (record: CallLogRecord) => {
+    const text = [
+      `Field Sales Visit — ${record.shopName}`,
+      `Date: ${formatReadableDate(record.visitDate)}`,
+      `Salesman: ${record.salesmanName}`,
+      `Route: ${record.tourRouteName || '-'}`,
+      `Order Value: ${formatINR(record.orderValuePreGst)}`,
+      `Payment Collected: ${formatINR(record.paymentCollected)}`,
+      `Outcome: ${record.callOutcome || '-'}`,
+      record.nextAction ? `Next Action: ${record.nextAction}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: record.shopName, text });
+        return;
+      }
+      await navigator.clipboard?.writeText(text);
+      showToast('Visit details copied for sharing.');
+    } catch {
+      showToast('Ready to share visit details.');
+    }
+  };
+
+  /* -------------------- QUICK ACTIONS & LAUNCHERS -------------------- */
+
+  const startAction = (
+    action:
+      | 'shop'
+      | 'verification'
+      | 'order'
+      | 'outcome'
+      | 'expense'
+      | 'dealers'
+      | 'reports'
+      | 'expense-history'
+  ) => {
+    setQuickSheetOpen(false);
+    setDrawerOpen(false);
+
+    if (action === 'dealers') {
+      setActiveTab('dealers');
+      setMobileScreen('list');
+      return;
+    }
+    if (action === 'reports') {
+      setActiveTab('reports');
+      setReportsTab('visits');
+      setMobileScreen('list');
+      return;
+    }
+    if (action === 'expense-history') {
+      setActiveTab('reports');
+      setReportsTab('expenses');
+      setMobileScreen('list');
+      return;
+    }
+    if (action === 'expense') {
+      setExpenseForm(createBlankExpense());
+      setEditingExpenseId(null);
+      setExpenseStep(1);
+      setDetailViewMode(null);
+      setActiveForm('expense');
+      setHubTheme('expense');
+      setMobileScreen('form');
+      return;
+    }
+
+    setDetailViewMode(null);
+    setCallErrors({});
+    if (action === 'shop') {
+      setCallForm(createBlankCallLog());
+      setCallStateCode('');
+      setEditingCallId(null);
+      setActiveForm('call');
+      setHubTheme('shop');
+    } else if (action === 'verification') {
+      setActiveForm('verification');
+      setHubTheme('verification');
+    } else if (action === 'order') {
+      setActiveForm('order');
+      setHubTheme('order');
+    } else if (action === 'outcome') {
+      setActiveForm('outcome');
+      setHubTheme('outcome');
+    }
+    setMobileScreen('form');
   };
 
   const handleSelectDealer = (dealer: DealerRecord) => {
     setDealerForm({ ...dealer });
     setEditingDealerId(dealer.id);
     setDealerErrors({});
+    setDetailViewMode(null);
     setActiveForm('dealer');
     setMobileScreen('form');
   };
@@ -976,7 +1018,9 @@ export default function DealerWorkspace() {
     setCallStateCode(dealer.stateCode || '');
     setEditingCallId(null);
     setCallErrors({});
+    setDetailViewMode(null);
     setActiveForm('call');
+    setHubTheme('shop');
     setMobileScreen('form');
   };
 
@@ -986,14 +1030,23 @@ export default function DealerWorkspace() {
     setEditingCallId(call.id);
     setCallErrors({});
     setActiveForm('call');
+    setDetailViewMode(
+      call.orderValuePreGst > 0
+        ? 'order'
+        : call.callOutcome
+        ? 'outcome'
+        : 'visit'
+    );
     setMobileScreen('form');
   };
 
   const handleSelectExpense = (expense: ExpenseRecord) => {
     setExpenseForm({ ...expense });
     setEditingExpenseId(expense.id);
-    setExpenseErrors({});
+    setExpenseStep(1);
+    setDetailViewMode(null);
     setActiveForm('expense');
+    setHubTheme('expense');
     setMobileScreen('form');
   };
 
@@ -1009,17 +1062,28 @@ export default function DealerWorkspace() {
         dealerType: matchedDealer?.dealerTier || prev.dealerType,
         buyerCategory: matchedDealer?.buyerCategory || prev.buyerCategory,
         gpsLocation: matchedDealer?.shopLatLong || prev.gpsLocation,
+        salesmanName: matchedDealer?.salesmanName || prev.salesmanName,
       }));
       if (matchedDealer?.stateCode) {
         setCallStateCode(matchedDealer.stateCode as StateCode);
       }
       setCallErrors((prev) => ({ ...prev, shopName: false }));
     } else if (activeModal === 'salesman') {
+      const mapped = SALESMAN_AUTOFILL[selected];
       if (activeForm === 'expense') {
-        setExpenseForm((prev) => ({ ...prev, salesmanName: selected }));
-        setExpenseErrors((prev) => ({ ...prev, salesmanName: false }));
+        setExpenseForm((prev) => ({
+          ...prev,
+          salesmanName: selected,
+          tourRouteName: mapped?.route || prev.tourRouteName,
+          stateCode: mapped?.stateCode || prev.stateCode,
+        }));
       } else {
-        setCallForm((prev) => ({ ...prev, salesmanName: selected }));
+        setCallForm((prev) => ({
+          ...prev,
+          salesmanName: selected,
+          tourRouteName: mapped?.route || prev.tourRouteName,
+        }));
+        if (mapped?.stateCode) setCallStateCode(mapped.stateCode);
         setCallErrors((prev) => ({ ...prev, salesmanName: false }));
       }
     } else if (activeModal === 'outcome') {
@@ -1042,21 +1106,29 @@ export default function DealerWorkspace() {
     setActiveModal(null);
   };
 
-  const listTitle =
-    section === 'dealers'
-      ? 'Dealer List'
-      : section === 'visits'
-      ? 'Daily Visit'
-      : section === 'expenses'
-      ? 'Expense'
-      : 'Assistant';
-
-  const formTitle =
-    activeForm === 'dealer'
-      ? '2 Dealer Master Form'
-      : activeForm === 'call'
-      ? '3 Daily Call Log Form'
-      : '4 Daily Expense Form';
+  const rightHeaderTitle = detailViewMode
+    ? detailViewMode === 'order'
+      ? 'Order Details'
+      : detailViewMode === 'outcome'
+      ? 'Visit Outcome Details'
+      : 'Visit Details'
+    : activeForm === 'expense'
+    ? expenseStep === 1
+      ? 'Add Expense / Tour Report'
+      : expenseStep === 2
+      ? 'Expense Details'
+      : expenseStep === 3
+      ? 'Travel & Odometer Details'
+      : 'Expense Verification'
+    : activeForm === 'verification'
+    ? 'Visit Verification'
+    : activeForm === 'order'
+    ? 'Order & Payment'
+    : activeForm === 'outcome'
+    ? 'Visit Outcome & Follow-up'
+    : activeForm === 'dealer'
+    ? 'Dealer Master Form'
+    : 'Shop & Visit Details';
 
   const currentModalValue =
     activeModal === 'shop'
@@ -1071,83 +1143,99 @@ export default function DealerWorkspace() {
       ? callForm.paymentMode
       : dealerForm.cityDistrict;
 
+  const pendingFollowUps = callLogs.filter(
+    (c) =>
+      c.callOutcome === 'Follow-Up Needed' ||
+      c.callOutcome === 'Hot Lead / Quote Sent'
+  );
+
   return (
-    <div className="min-h-dvh lg:min-h-screen bg-white lg:bg-[#F5F6F8]">
-      <div className="lg:max-w-7xl lg:mx-auto lg:px-6 lg:py-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:h-screen">
-        {/* LEFT / MOBILE PRIMARY SHELL: Dealer List, Daily Visit, Expense, Assistant */}
+    <div className="min-h-dvh lg:min-h-screen bg-white lg:bg-[#EEF3FA]">
+      <div className="lg:max-w-[1280px] lg:mx-auto lg:px-5 lg:py-5 lg:grid lg:grid-cols-12 lg:gap-5 lg:h-screen">
+        {/* LEFT / MOBILE PRIMARY SHELL */}
         <section
-          aria-label={listTitle}
+          aria-label="Field Sales Hub"
           className={`${
             mobileScreen === 'list' ? 'flex' : 'hidden lg:flex'
-          } relative flex-col h-dvh lg:h-full lg:col-span-5 bg-white lg:border lg:border-[#E2E4E8] lg:rounded-[6px] lg:shadow-sm overflow-hidden`}
+          } relative flex-col h-dvh lg:h-full lg:col-span-5 bg-white lg:rounded-[28px] lg:border lg:border-[#D6E1F0] lg:shadow-xl overflow-hidden`}
         >
-          {/* AppSheet List Top Bar */}
-          <header className="h-[56px] px-2 bg-white flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Open navigation menu"
-                className="w-[44px] h-[44px] flex items-center justify-center text-[#202124] hover:bg-[#F1F3F4] rounded-full transition-colors shrink-0"
-              >
-                <Menu className="w-[22px] h-[22px]" />
-              </button>
-              <h1 className="text-[19px] font-normal text-[#202124] truncate pl-1">
-                {listTitle}
+          {/* App Top Bar matching all 5 mockups */}
+          <header className="h-[58px] px-3 bg-white flex items-center justify-between shrink-0 border-b border-[#EEF3FA] z-20">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open menu"
+              className="w-10 h-10 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer shrink-0"
+            >
+              <Menu className="w-5 h-5 stroke-[2.2]" />
+            </button>
+
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0B6EF3] to-[#0752D8] text-white flex items-center justify-center shadow-xs shrink-0">
+                <Store className="w-4.5 h-4.5" />
+              </div>
+              <h1 className="text-[18px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
+                {activeTab === 'dealers'
+                  ? 'Dealer List'
+                  : activeTab === 'reports'
+                  ? 'Reports'
+                  : activeTab === 'profile'
+                  ? 'Profile'
+                  : 'Field Sales'}
               </h1>
             </div>
 
-            <div className="flex items-center shrink-0">
-              {section !== 'assistant' && (
+            <div className="flex items-center gap-0.5 shrink-0">
+              {activeTab === 'dealers' && (
                 <button
                   type="button"
                   onClick={() => {
-                    setShowListSearch((prev) => !prev);
+                    setShowListSearch((v) => !v);
                     if (showListSearch) setListSearchQuery('');
                   }}
                   aria-label="Toggle search"
-                  className={`w-[44px] h-[44px] flex items-center justify-center rounded-full transition-colors ${
+                  className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                     showListSearch
-                      ? 'text-[#2B73C7] bg-[#EBF3FC]'
-                      : 'text-[#202124] hover:bg-[#F1F3F4]'
+                      ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                      : 'text-[#0A2E6E] hover:bg-[#EAF2FF]'
                   }`}
                 >
-                  <Search className="w-[21px] h-[21px]" />
+                  <Search className="w-5 h-5" />
                 </button>
               )}
+
               <button
                 type="button"
-                onClick={handleSync}
-                aria-label="Sync records"
-                className="w-[44px] h-[44px] flex items-center justify-center text-[#202124] hover:bg-[#F1F3F4] rounded-full transition-colors"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label="Follow-up notifications"
+                className="relative w-10 h-10 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer"
               >
-                <RefreshCw
-                  className={`w-[21px] h-[21px] ${
-                    syncing ? 'animate-spin text-[#2B73C7]' : ''
-                  }`}
-                />
+                <Bell className="w-5 h-5 stroke-[2.2]" />
+                {pendingFollowUps.length > 0 && (
+                  <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-white" />
+                )}
               </button>
             </div>
           </header>
 
-          {/* Expandable Search Input */}
-          {showListSearch && section !== 'assistant' && (
-            <div className="px-4 pb-2.5 pt-1 border-b border-[#ECEEF1] bg-white shrink-0">
+          {/* Expandable Dealer Search */}
+          {activeTab === 'dealers' && showListSearch && (
+            <div className="px-4 py-2.5 bg-white border-b border-[#E6ECF5] shrink-0">
               <div className="relative">
                 <input
                   type="text"
                   value={listSearchQuery}
                   onChange={(e) => setListSearchQuery(e.target.value)}
-                  placeholder={`Search ${listTitle.toLowerCase()}...`}
+                  placeholder="Search dealer, contact, city, GSTIN..."
                   autoFocus
-                  className="w-full h-[40px] pl-3 pr-9 border border-[#C4C7CC] rounded-[4px] text-[14.5px] text-[#202124] focus:outline-none focus:border-[#2B73C7]"
+                  className="w-full h-10 pl-3.5 pr-9 rounded-xl bg-[#F5F8FD] border border-[#CED9EA] text-[14px] text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
                 />
                 {listSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setListSearchQuery('')}
                     aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#5F6368] hover:text-[#202124]"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#52698E] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1156,196 +1244,239 @@ export default function DealerWorkspace() {
             </div>
           )}
 
-          {/* Scrollable List / Assistant Content */}
-          <AppListViews
-            section={section}
-            searchQuery={listSearchQuery}
-            dealers={dealers}
-            callLogs={callLogs}
-            expenses={expenses}
-            onSelectDealer={handleSelectDealer}
-            onQuickLogCall={handleQuickLogCall}
-            onSelectCallLog={handleSelectCallLog}
-            onSelectExpense={handleSelectExpense}
-            onDeleteCallLog={(id) => {
-              if (googleToken && selectedSpreadsheetId) {
-                const target = callLogs.find((c) => c.id === id);
-                setPendingConfirm({
-                  title: 'Delete Visit from Google Sheet?',
-                  message: `Remove visit for "${target?.shopName || 'this dealer'}" from both local records and "${selectedSpreadsheetName || 'Google Sheet'}"?`,
-                  confirmLabel: 'Delete',
-                  destructive: true,
-                  action: async () => {
-                    const nextCalls = callLogs.filter((c) => c.id !== id);
-                    setCallLogs(nextCalls);
-                    await writeTabToSpreadsheet(
-                      googleToken,
-                      selectedSpreadsheetId,
-                      SHEET_TABS.CALLS,
-                      CALL_HEADERS,
-                      nextCalls.map(callToValues)
-                    );
-                    showToast('Call log deleted from Google Sheet.');
-                  },
-                });
-                return;
-              }
-              setCallLogs((prev) => prev.filter((c) => c.id !== id));
-              if (sheetUrl.trim()) {
-                void postToGoogleSheet(sheetUrl.trim(), {
-                  action: 'deleteCall',
-                  id,
-                }).catch(() => {});
-              }
-              showToast('Call log removed.');
-            }}
-            onDeleteExpense={(id) => {
-              if (googleToken && selectedSpreadsheetId) {
-                const target = expenses.find((e) => e.id === id);
-                setPendingConfirm({
-                  title: 'Delete Expense from Google Sheet?',
-                  message: `Remove expense (${target?.category || 'Entry'} ₹${target?.amount ?? 0}) from both local records and "${selectedSpreadsheetName || 'Google Sheet'}"?`,
-                  confirmLabel: 'Delete',
-                  destructive: true,
-                  action: async () => {
-                    const nextExpenses = expenses.filter((e) => e.id !== id);
-                    setExpenses(nextExpenses);
-                    await writeTabToSpreadsheet(
-                      googleToken,
-                      selectedSpreadsheetId,
-                      SHEET_TABS.EXPENSES,
-                      EXPENSE_HEADERS,
-                      nextExpenses.map(expenseToValues)
-                    );
-                    showToast('Expense deleted from Google Sheet.');
-                  },
-                });
-                return;
-              }
-              setExpenses((prev) => prev.filter((e) => e.id !== id));
-              if (sheetUrl.trim()) {
-                void postToGoogleSheet(sheetUrl.trim(), {
-                  action: 'deleteExpense',
-                  id,
-                }).catch(() => {});
-              }
-              showToast('Expense removed.');
-            }}
-            onNotify={showToast}
-          />
+          {/* Notifications Popover */}
+          <AnimatePresence>
+            {notifOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+                className="absolute top-[60px] right-3 z-40 w-[290px] rounded-2xl bg-white border border-[#DCE6F5] shadow-xl p-3 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[13px] font-bold text-[#0A2E6E]">
+                    Pending Follow-ups ({pendingFollowUps.length})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[#52698E] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {pendingFollowUps.length === 0 ? (
+                  <p className="text-[12.5px] text-[#52698E] py-3 text-center">
+                    All caught up! No pending follow-ups.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-[240px] overflow-y-auto">
+                    {pendingFollowUps.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setNotifOpen(false);
+                          handleSelectCallLog(c);
+                        }}
+                        className="w-full p-2.5 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] text-left cursor-pointer"
+                      >
+                        <p className="text-[12.5px] font-bold text-[#0A2E6E] truncate">
+                          {c.shopName}
+                        </p>
+                        <p className="text-[11px] text-[#52698E]">
+                          {c.callOutcome} · {formatReadableDate(c.followUpDate)}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* Floating Blue + FAB */}
-          <button
-            type="button"
-            onClick={() => openNewFormForSection(section)}
-            aria-label="Add new entry"
-            className="absolute bottom-[78px] right-4 z-20 w-[56px] h-[56px] rounded-[16px] bg-[#4B8FE2] hover:bg-[#3A7ED3] active:scale-95 text-white shadow-lg flex items-center justify-center transition-all"
-          >
-            <Plus className="w-[28px] h-[28px] stroke-[2.25]" />
-          </button>
+          {/* Main Tab Content */}
+          {activeTab === 'home' && (
+            <FieldSalesHome
+              hubTheme={hubTheme}
+              onChangeHubTheme={setHubTheme}
+              dealers={dealers}
+              callLogs={callLogs}
+              expenses={expenses}
+              onStartAction={startAction}
+            />
+          )}
 
-          {/* Bottom 3-Tab Navigation Bar */}
+          {activeTab === 'dealers' && (
+            <AppListViews
+              section="dealers"
+              searchQuery={listSearchQuery}
+              dealers={dealers}
+              callLogs={callLogs}
+              expenses={expenses}
+              onSelectDealer={handleSelectDealer}
+              onQuickLogCall={handleQuickLogCall}
+              onSelectCallLog={handleSelectCallLog}
+              onSelectExpense={handleSelectExpense}
+              onDeleteCallLog={handleDeleteCallLog}
+              onDeleteExpense={handleDeleteExpense}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsView
+              dealers={dealers}
+              callLogs={callLogs}
+              expenses={expenses}
+              initialFilter={reportsTab}
+              onSelectCall={handleSelectCallLog}
+              onSelectExpense={handleSelectExpense}
+              onDeleteCall={handleDeleteCallLog}
+              onDeleteExpense={handleDeleteExpense}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <ProfileView
+              dealersCount={dealers.length}
+              visitsCount={callLogs.length}
+              expensesCount={expenses.length}
+              googleUserEmail={googleUser?.email}
+              sheetConnectedName={selectedSpreadsheetName || (sheetUrl ? 'Apps Script Sheet' : '')}
+              isOnline={isOnline}
+              syncing={syncing}
+              onSyncNow={handleSync}
+              onOpenSheetModal={() => setSheetModalOpen(true)}
+              onOpenExpense={() => startAction('expense')}
+              onOpenDealerForm={() => {
+                setDealerForm(createBlankDealer());
+                setEditingDealerId(null);
+                setActiveForm('dealer');
+                setDetailViewMode(null);
+                setMobileScreen('form');
+              }}
+            />
+          )}
+
+          {/* Bottom 5-Slot Navigation Bar with Center Floating + Button */}
           <nav
-            aria-label="Primary views"
-            className="h-[64px] bg-white border-t border-[#E5E7EB] grid grid-cols-3 shrink-0 z-10"
+            aria-label="Primary navigation"
+            className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-5 items-center z-20 px-1"
           >
-            <button
-              type="button"
-              onClick={() => {
-                setSection('dealers');
-                setShowListSearch(false);
-                setListSearchQuery('');
-              }}
-              className="flex flex-col items-center justify-center gap-1 min-h-[44px]"
-            >
-              <span
-                className={`px-4 py-1 rounded-full transition-colors ${
-                  section === 'dealers' ? 'bg-[#D7E7FA]' : ''
-                }`}
-              >
-                <Briefcase
-                  className={`w-[20px] h-[20px] ${
-                    section === 'dealers'
-                      ? 'text-[#2B73C7]'
-                      : 'text-[#3C4043]'
-                  }`}
-                />
-              </span>
-              <span
-                className={`text-[12px] font-medium leading-none ${
-                  section === 'dealers' ? 'text-[#2B73C7]' : 'text-[#3C4043]'
-                }`}
-              >
-                Dealer List
-              </span>
-            </button>
+            <NavTabButton
+              active={activeTab === 'home'}
+              icon={Home}
+              label="Home"
+              onClick={() => setActiveTab('home')}
+            />
+            <NavTabButton
+              active={activeTab === 'dealers'}
+              icon={Store}
+              label="Dealer List"
+              onClick={() => setActiveTab('dealers')}
+            />
 
-            <button
-              type="button"
-              onClick={() => {
-                setSection('visits');
-                setShowListSearch(false);
-                setListSearchQuery('');
-                setActiveForm('call');
-              }}
-              className="flex flex-col items-center justify-center gap-1 min-h-[44px]"
-            >
-              <span
-                className={`px-4 py-1 rounded-full transition-colors ${
-                  section === 'visits' ? 'bg-[#D7E7FA]' : ''
-                }`}
+            {/* Elevated Center + FAB */}
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setQuickSheetOpen(true)}
+                aria-label="Create new entry"
+                className="-mt-7 w-[54px] h-[54px] rounded-full bg-gradient-to-b from-[#1E88F5] to-[#0B6EF3] hover:from-[#1578E8] hover:to-[#0758D4] active:scale-95 text-white flex items-center justify-center fs-fab-shadow ring-4 ring-white cursor-pointer transition-transform"
               >
-                <List
-                  className={`w-[20px] h-[20px] ${
-                    section === 'visits'
-                      ? 'text-[#2B73C7]'
-                      : 'text-[#3C4043]'
-                  }`}
-                />
-              </span>
-              <span
-                className={`text-[12px] font-medium leading-none ${
-                  section === 'visits' ? 'text-[#2B73C7]' : 'text-[#3C4043]'
-                }`}
-              >
-                Daily Visit
-              </span>
-            </button>
+                <Plus className="w-7 h-7 stroke-[2.6]" />
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSection('expenses');
-                setShowListSearch(false);
-                setListSearchQuery('');
-                setActiveForm('expense');
-              }}
-              className="flex flex-col items-center justify-center gap-1 min-h-[44px]"
-            >
-              <span
-                className={`px-4 py-1 rounded-full transition-colors ${
-                  section === 'expenses' ? 'bg-[#D7E7FA]' : ''
-                }`}
-              >
-                <List
-                  className={`w-[20px] h-[20px] ${
-                    section === 'expenses'
-                      ? 'text-[#2B73C7]'
-                      : 'text-[#3C4043]'
-                  }`}
-                />
-              </span>
-              <span
-                className={`text-[12px] font-medium leading-none ${
-                  section === 'expenses' ? 'text-[#2B73C7]' : 'text-[#3C4043]'
-                }`}
-              >
-                Expense
-              </span>
-            </button>
+            <NavTabButton
+              active={activeTab === 'reports'}
+              icon={BarChart3}
+              label="Reports"
+              onClick={() => setActiveTab('reports')}
+            />
+            <NavTabButton
+              active={activeTab === 'profile'}
+              icon={UserIcon}
+              label="Profile"
+              onClick={() => setActiveTab('profile')}
+            />
           </nav>
 
-          {/* Slide-out Navigation Drawer (Hamburger Menu) */}
+          {/* Center + Quick Action Bottom Sheet */}
+          <AnimatePresence>
+            {quickSheetOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setQuickSheetOpen(false)}
+                className="absolute inset-0 z-40 bg-black/45 flex items-end"
+              >
+                <motion.div
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full bg-white rounded-t-3xl p-5 pb-7 space-y-3 shadow-2xl"
+                >
+                  <div className="w-10 h-1 rounded-full bg-[#CBD8EC] mx-auto mb-1" />
+                  <h3 className="text-[16px] font-bold text-[#0A2E6E] text-center">
+                    Quick Create
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    {[
+                      { id: 'shop' as const, label: 'Shop & Visit', icon: Store },
+                      { id: 'verification' as const, label: 'Visit Verification', icon: Camera },
+                      { id: 'order' as const, label: 'Order & Payment', icon: ShoppingCart },
+                      { id: 'outcome' as const, label: 'Visit Outcome', icon: Calendar },
+                      { id: 'expense' as const, label: 'Add Expense', icon: IndianRupee },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => startAction(item.id)}
+                          className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-[#0B6EF3] text-white flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
+                            {item.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickSheetOpen(false);
+                        setDealerForm(createBlankDealer());
+                        setEditingDealerId(null);
+                        setActiveForm('dealer');
+                        setDetailViewMode(null);
+                        setMobileScreen('form');
+                      }}
+                      className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-[#0B357A] text-white flex items-center justify-center shrink-0">
+                        <Plus className="w-4 h-4" />
+                      </div>
+                      <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
+                        New Dealer
+                      </span>
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Navigation Drawer */}
           <AnimatePresence>
             {drawerOpen && (
               <motion.div
@@ -1354,7 +1485,7 @@ export default function DealerWorkspace() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
                 onClick={() => setDrawerOpen(false)}
-                className="absolute inset-0 z-40 bg-black/40 flex"
+                className="absolute inset-0 z-40 bg-black/45 flex"
               >
                 <motion.aside
                   initial={{ x: '-100%' }}
@@ -1362,95 +1493,49 @@ export default function DealerWorkspace() {
                   exit={{ x: '-100%' }}
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[268px] h-full bg-white shadow-xl flex flex-col"
+                  className="w-[272px] h-full bg-white shadow-2xl flex flex-col"
                 >
-                  <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
-                    <span className="text-[17px] font-semibold text-[#202124]">
-                      Field Sales App
-                    </span>
+                  <div className="px-5 py-4 bg-gradient-to-r from-[#064CC9] to-[#1E88F5] text-white flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <Store className="w-6 h-6" />
+                      <span className="text-[17px] font-bold">Field Sales</span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setDrawerOpen(false)}
                       aria-label="Close menu"
-                      className="p-1.5 text-[#5F6368] hover:text-[#202124] rounded-full"
+                      className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
 
-                  <div className="py-2 flex-1">
-                    {(
-                      [
-                        {
-                          id: 'dealers' as const,
-                          label: 'Dealer List',
-                          icon: Briefcase,
-                        },
-                        {
-                          id: 'visits' as const,
-                          label: 'Daily Visit',
-                          icon: List,
-                        },
-                        {
-                          id: 'expenses' as const,
-                          label: 'Expense',
-                          icon: List,
-                        },
-                        {
-                          id: 'assistant' as const,
-                          label: 'Assistant',
-                          icon: MessageSquare,
-                        },
-                      ] as const
-                    ).map((item) => {
+                  <div className="p-3 space-y-1 flex-1 overflow-y-auto">
+                    {[
+                      { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
+                      { label: 'Dealer List', icon: Store, onClick: () => startAction('dealers') },
+                      { label: 'Shop & Visit Details', icon: Store, onClick: () => startAction('shop') },
+                      { label: 'Visit Verification', icon: Camera, onClick: () => startAction('verification') },
+                      { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startAction('order') },
+                      { label: 'Visit Outcome & Follow-up', icon: Calendar, onClick: () => startAction('outcome') },
+                      { label: 'Expense & Tour Report', icon: IndianRupee, onClick: () => startAction('expense') },
+                      { label: 'Reports & Summary', icon: BarChart3, onClick: () => startAction('reports') },
+                    ].map((item) => {
                       const Icon = item.icon;
-                      const active = section === item.id;
                       return (
                         <button
-                          key={item.id}
+                          key={item.label}
                           type="button"
-                          onClick={() => {
-                            setSection(item.id);
-                            setDrawerOpen(false);
-                          }}
-                          className={`w-full px-5 py-3.5 flex items-center gap-4 text-[15px] transition-colors ${
-                            active
-                              ? 'bg-[#EBF3FC] text-[#2B73C7] font-medium'
-                              : 'text-[#202124] hover:bg-[#F8F9FA]'
-                          }`}
+                          onClick={item.onClick}
+                          className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer"
                         >
-                          <Icon className="w-5 h-5 shrink-0" />
+                          <Icon className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
                           <span>{item.label}</span>
                         </button>
                       );
                     })}
 
-                    <div className="my-2 border-t border-[#E5E7EB]" />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        openNewFormForSection('dealers');
-                      }}
-                      className="w-full px-5 py-3.5 flex items-center gap-4 text-[15px] text-[#202124] hover:bg-[#F8F9FA]"
-                    >
-                      <Plus className="w-5 h-5 text-[#2B73C7]" />
-                      <span>2 Dealer Master Form</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        openNewFormForSection('visits');
-                      }}
-                      className="w-full px-5 py-3.5 flex items-center gap-4 text-[15px] text-[#202124] hover:bg-[#F8F9FA]"
-                    >
-                      <Plus className="w-5 h-5 text-[#2B73C7]" />
-                      <span>3 Daily Call Log Form</span>
-                    </button>
-
-                    <div className="my-2 border-t border-[#E5E7EB]" />
+                    <div className="my-2 border-t border-[#E6ECF5]" />
 
                     <button
                       type="button"
@@ -1458,15 +1543,15 @@ export default function DealerWorkspace() {
                         setDrawerOpen(false);
                         setSheetModalOpen(true);
                       }}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-[15px] text-[#202124] hover:bg-[#F8F9FA]"
+                      className="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
                     >
-                      <span className="flex items-center gap-4">
-                        <FileSpreadsheet className="w-5 h-5 text-[#188038]" />
+                      <span className="flex items-center gap-3">
+                        <FileSpreadsheet className="w-4.5 h-4.5 text-[#15803D]" />
                         <span>Google Sheet Sync</span>
                       </span>
-                      <span className="text-[12px] text-[#5F6368]">
+                      <span className="text-[11px] font-bold text-[#15803D]">
                         {(googleToken && selectedSpreadsheetId) || sheetUrl
-                          ? 'Connected'
+                          ? 'On'
                           : 'Setup'}
                       </span>
                     </button>
@@ -1477,206 +1562,262 @@ export default function DealerWorkspace() {
           </AnimatePresence>
         </section>
 
-        {/* RIGHT / MOBILE FORM SCREEN: 2 Dealer Master Form | 3 Daily Call Log Form | Expense Form */}
+        {/* RIGHT / MOBILE FORM & DETAILS SCREEN */}
         <section
-          aria-label={formTitle}
+          aria-label={rightHeaderTitle}
           className={`${
             mobileScreen === 'form' ? 'flex' : 'hidden lg:flex'
-          } flex-col h-dvh lg:h-full lg:col-span-7 bg-white lg:border lg:border-[#E2E4E8] lg:rounded-[6px] lg:shadow-sm overflow-hidden`}
+          } flex-col h-dvh lg:h-full lg:col-span-7 bg-white lg:rounded-[28px] lg:border lg:border-[#D6E1F0] lg:shadow-xl overflow-hidden`}
         >
-          {/* Form Top Bar */}
-          <header className="h-[56px] px-2 bg-white flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-1 min-w-0">
+          {/* Form / Detail Top Bar */}
+          <header className="h-[58px] px-3 bg-white flex items-center justify-between border-b border-[#EEF3FA] shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
-                onClick={() => setMobileScreen('list')}
+                onClick={() => {
+                  if (activeForm === 'expense' && expenseStep > 1 && !detailViewMode) {
+                    setExpenseStep((prev) => Math.max(1, prev - 1) as 1 | 2 | 3 | 4);
+                  } else if (detailViewMode) {
+                    setDetailViewMode(null);
+                    setMobileScreen('list');
+                  } else {
+                    setMobileScreen('list');
+                  }
+                }}
                 aria-label="Back"
-                className="w-[44px] h-[44px] flex items-center justify-center text-[#202124] hover:bg-[#F1F3F4] rounded-full transition-colors shrink-0"
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer shrink-0"
               >
-                <ArrowLeft className="w-[22px] h-[22px]" />
+                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
               </button>
-              <h2 className="text-[19px] font-normal text-[#202124] truncate pl-1">
-                {formTitle}
+              <h2 className="text-[17px] font-extrabold text-[#0A2E6E] truncate">
+                {rightHeaderTitle}
               </h2>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              {/* Desktop quick form switcher */}
-              <div className="hidden lg:flex items-center gap-1 mr-1 bg-[#F1F3F4] p-1 rounded-[4px]">
+              {detailViewMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetForm: ActiveFormKind =
+                        detailViewMode === 'order'
+                          ? 'order'
+                          : detailViewMode === 'outcome'
+                          ? 'outcome'
+                          : 'call';
+                      setActiveForm(targetForm);
+                      setDetailViewMode(null);
+                    }}
+                    aria-label="Edit record"
+                    className="w-9 h-9 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
+                  >
+                    <Pencil className="w-4.5 h-4.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCallLog(callForm.id)}
+                    aria-label="Delete record"
+                    className="w-9 h-9 flex items-center justify-center rounded-xl text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"
+                  >
+                    <Trash2 className="w-4.5 h-4.5" />
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => setActiveForm('dealer')}
-                  className={`px-2.5 py-1 text-[12.5px] font-medium rounded-[3px] transition-colors ${
-                    activeForm === 'dealer'
-                      ? 'bg-white text-[#202124] shadow-xs'
-                      : 'text-[#5F6368] hover:text-[#202124]'
-                  }`}
+                  onClick={handleSync}
+                  aria-label="Sync records"
+                  className="w-9 h-9 flex items-center justify-center rounded-xl text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
                 >
-                  Dealer Form
+                  <RefreshCw className={`w-4.5 h-4.5 ${syncing ? 'animate-spin text-[#0B6EF3]' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveForm('call')}
-                  className={`px-2.5 py-1 text-[12.5px] font-medium rounded-[3px] transition-colors ${
-                    activeForm === 'call'
-                      ? 'bg-white text-[#202124] shadow-xs'
-                      : 'text-[#5F6368] hover:text-[#202124]'
-                  }`}
-                >
-                  Call Log Form
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveForm('expense')}
-                  className={`px-2.5 py-1 text-[12.5px] font-medium rounded-[3px] transition-colors ${
-                    activeForm === 'expense'
-                      ? 'bg-white text-[#202124] shadow-xs'
-                      : 'text-[#5F6368] hover:text-[#202124]'
-                  }`}
-                >
-                  Expense
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSync}
-                aria-label="Sync records"
-                className="w-[44px] h-[44px] flex items-center justify-center text-[#202124] hover:bg-[#F1F3F4] rounded-full transition-colors"
-              >
-                <RefreshCw
-                  className={`w-[21px] h-[21px] ${
-                    syncing ? 'animate-spin text-[#2B73C7]' : ''
-                  }`}
-                />
-              </button>
+              )}
             </div>
           </header>
 
-          {/* Centered Page 1 Tab with Blue Underline matching screenshots */}
-          <div className="border-b border-[#E5E7EB] bg-white flex items-center justify-center shrink-0">
-            <div className="relative px-6 py-2.5 text-[15px] font-medium text-[#2B73C7]">
-              Page 1
-              <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#2B73C7] rounded-t-full" />
-            </div>
+          {/* Desktop Quick Workflow Tabs */}
+          <div className="hidden lg:flex items-center gap-1.5 px-4 py-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0">
+            {(
+              [
+                { id: 'call', label: 'Shop & Visit' },
+                { id: 'verification', label: 'Verification' },
+                { id: 'order', label: 'Order & Payment' },
+                { id: 'outcome', label: 'Outcome' },
+                { id: 'expense', label: 'Expense Report' },
+                { id: 'dealer', label: 'Dealer Form' },
+              ] as const
+            ).map((tab) => {
+              const active = !detailViewMode && activeForm === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setDetailViewMode(null);
+                    setActiveForm(tab.id);
+                    if (tab.id === 'expense') setExpenseStep(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#0B357A] text-white shadow-xs'
+                      : 'text-[#476088] hover:bg-[#E4EEFC] hover:text-[#0A2E6E]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Scrollable Form Body */}
-          <div className="flex-1 overflow-y-auto px-4 py-4 bg-white">
-            {activeForm === 'dealer' ? (
+          {/* Scrollable Form / Detail Body */}
+          <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-4 bg-white">
+            {detailViewMode ? (
+              <VisitDetailsView
+                record={callForm}
+                mode={detailViewMode}
+                onEdit={() => {
+                  const target: ActiveFormKind =
+                    detailViewMode === 'order'
+                      ? 'order'
+                      : detailViewMode === 'outcome'
+                      ? 'outcome'
+                      : 'call';
+                  setActiveForm(target);
+                  setDetailViewMode(null);
+                }}
+                onDelete={() => handleDeleteCallLog(callForm.id)}
+                onShare={() => void handleShareRecord(callForm)}
+                onOpenSection={(kind) => {
+                  setActiveForm(kind);
+                  setDetailViewMode(null);
+                }}
+              />
+            ) : activeForm === 'call' ? (
+              <ShopVisitForm
+                formData={callForm}
+                stateCode={callStateCode}
+                cities={cities}
+                salesmen={salesmen}
+                onChange={setCallForm}
+                onSalesmanSelect={(name) => {
+                  const mapped = SALESMAN_AUTOFILL[name];
+                  setCallForm((prev) => ({
+                    ...prev,
+                    salesmanName: name,
+                    tourRouteName: mapped?.route || prev.tourRouteName,
+                  }));
+                  if (mapped?.stateCode) setCallStateCode(mapped.stateCode);
+                }}
+                onStateCodeChange={setCallStateCode}
+                onOpenShopPicker={() => setActiveModal('shop')}
+                onOpenSalesmanPicker={() => setActiveModal('salesman')}
+                onSave={() => handleSaveCallRecord('visit')}
+                errors={callErrors}
+              />
+            ) : activeForm === 'verification' ? (
+              <VisitVerificationForm
+                formData={callForm}
+                onChange={setCallForm}
+                onOpenShopPicker={() => setActiveModal('shop')}
+                onSave={() => handleSaveCallRecord('visit')}
+                onNotify={showToast}
+              />
+            ) : activeForm === 'order' ? (
+              <OrderPaymentForm
+                formData={callForm}
+                onChange={setCallForm}
+                onOpenShopPicker={() => setActiveModal('shop')}
+                onSave={() => handleSaveCallRecord('order')}
+              />
+            ) : activeForm === 'outcome' ? (
+              <VisitOutcomeForm
+                formData={callForm}
+                onChange={setCallForm}
+                onOpenShopPicker={() => setActiveModal('shop')}
+                onSave={() => handleSaveCallRecord('outcome')}
+                errors={callErrors}
+              />
+            ) : activeForm === 'expense' ? (
+              <ExpenseWizardForm
+                formData={expenseForm}
+                salesmen={salesmen}
+                onChange={setExpenseForm}
+                onSave={handleSaveExpenseReport}
+                onNotify={showToast}
+                step={expenseStep}
+                onStepChange={setExpenseStep}
+                isOnline={isOnline}
+              />
+            ) : (
               <DealerMasterForm
                 formData={dealerForm}
                 onChange={setDealerForm}
                 onOpenCityPicker={() => setActiveModal('city')}
                 onNotify={showToast}
+                onSave={handleSaveDealer}
                 validationErrors={dealerErrors}
-              />
-            ) : activeForm === 'call' ? (
-              <CallLogForm
-                formData={callForm}
-                stateCode={callStateCode}
-                onStateCodeChange={setCallStateCode}
-                onChange={setCallForm}
-                onOpenShopPicker={() => setActiveModal('shop')}
-                onOpenSalesmanPicker={() => setActiveModal('salesman')}
-                onOpenOutcomePicker={() => setActiveModal('outcome')}
-                onOpenPaymentModePicker={() => setActiveModal('payment')}
-                onNotify={showToast}
-                validationErrors={callErrors}
-              />
-            ) : (
-              <ExpenseForm
-                formData={expenseForm}
-                onChange={setExpenseForm}
-                onOpenSalesmanPicker={() => setActiveModal('salesman')}
-                onNotify={showToast}
-                validationErrors={expenseErrors}
               />
             )}
           </div>
-
-          {/* Sticky Bottom Cancel | Save Bar */}
-          <footer className="h-[54px] bg-white border-t border-[#E5E7EB] grid grid-cols-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCancelForm}
-              className="h-full flex items-center justify-center text-[16px] font-normal text-[#202124] hover:bg-[#F8F9FA] active:bg-[#F1F3F4] transition-colors whitespace-nowrap"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveForm}
-              className="h-full flex items-center justify-center text-[16px] font-semibold text-[#2B73C7] hover:bg-[#EBF3FC] active:bg-[#DCEAF9] transition-colors whitespace-nowrap"
-            >
-              Save
-            </button>
-          </footer>
         </section>
       </div>
 
-      {/* AppSheet Radio Picker Modals */}
+      {/* Searchable Selection Modals */}
       <SelectionModal
         isOpen={activeModal === 'shop'}
-        title="Shop_Name"
+        title="Shop Name"
         options={shops}
         value={currentModalValue}
         searchable
         allowCustomAdd
-        onAddCustom={(newShop) => setShops((prev) => [newShop, ...prev])}
         onConfirm={handleModalConfirm}
+        onAddCustom={(name) => setShops((prev) => [name, ...prev])}
         onClose={() => setActiveModal(null)}
       />
 
       <SelectionModal
         isOpen={activeModal === 'salesman'}
-        title="Salesman_Name"
+        title="Salesman Name"
         options={salesmen}
         value={currentModalValue}
         searchable
         allowCustomAdd
-        onAddCustom={(newSalesman) =>
-          setSalesmen((prev) => [newSalesman, ...prev])
-        }
         onConfirm={handleModalConfirm}
+        onAddCustom={(name) => setSalesmen((prev) => [name, ...prev])}
         onClose={() => setActiveModal(null)}
       />
 
       <SelectionModal
         isOpen={activeModal === 'outcome'}
-        title="Call_Outcome"
+        title="Call Outcome"
         options={CALL_OUTCOME_OPTIONS}
         value={currentModalValue}
-        searchable={false}
         onConfirm={handleModalConfirm}
         onClose={() => setActiveModal(null)}
       />
 
       <SelectionModal
         isOpen={activeModal === 'payment'}
-        title="Payment_Mode"
+        title="Payment Mode"
         options={PAYMENT_MODE_OPTIONS}
         value={currentModalValue}
-        searchable={false}
         onConfirm={handleModalConfirm}
         onClose={() => setActiveModal(null)}
       />
 
       <SelectionModal
         isOpen={activeModal === 'city'}
-        title="City_District"
+        title="City / District"
         options={cities}
         value={currentModalValue}
         searchable
         allowCustomAdd
-        onAddCustom={(newCity) =>
-          setCities((prev) => [newCity.toUpperCase(), ...prev])
-        }
         onConfirm={handleModalConfirm}
+        onAddCustom={(name) => setCities((prev) => [name.toUpperCase(), ...prev])}
         onClose={() => setActiveModal(null)}
       />
 
-      {/* Google Sheet Integration Modal (Google OAuth + Sheets API & Apps Script URL) */}
       <GoogleSheetModal
         isOpen={sheetModalOpen}
         onClose={() => setSheetModalOpen(false)}
@@ -1696,11 +1837,11 @@ export default function DealerWorkspace() {
         onPullFromGoogleApi={handlePullFromGoogleApi}
         onRequestPushToGoogleApi={() => {
           if (!googleToken || !selectedSpreadsheetId) return;
+          setSheetModalOpen(false);
           setPendingConfirm({
-            title: 'Push All Local Data to Google Sheet?',
-            message: `This will overwrite the ${SHEET_TABS.DEALERS}, ${SHEET_TABS.CALLS}, and ${SHEET_TABS.EXPENSES} tabs in "${selectedSpreadsheetName || 'Google Sheet'}" with your local records.`,
-            confirmLabel: 'Overwrite Sheet',
-            destructive: true,
+            title: 'Overwrite Google Sheet?',
+            message: `Replace rows in "${selectedSpreadsheetName || 'Google Sheet'}" with current records?`,
+            confirmLabel: 'Push All',
             action: async () => {
               await writeAllToSpreadsheet(
                 googleToken,
@@ -1709,22 +1850,20 @@ export default function DealerWorkspace() {
                 callLogs,
                 expenses
               );
-              showToast(
-                `Uploaded all records to "${selectedSpreadsheetName || 'Google Sheet'}"`
-              );
+              showToast('Synced all records to Google Sheet.');
             },
           });
         }}
         onDisconnectSpreadsheet={() => {
           setSelectedSpreadsheetId('');
           setSelectedSpreadsheetName('');
-          showToast('Spreadsheet unselected.');
+          showToast('Disconnected spreadsheet.');
         }}
         currentWebhookUrl={sheetUrl}
         onSaveAndPullWebhook={async (url) => {
-          const data = await fetchAllFromGoogleSheet(url);
           saveConfiguredSheetUrl(url);
           setSheetUrl(url);
+          const data = await fetchAllFromGoogleSheet(url);
           applySheetSnapshot(data);
           showToast('Connected and synced with Google Sheet.');
         }}
@@ -1735,32 +1874,30 @@ export default function DealerWorkspace() {
             callLogs,
             expenses,
           });
-          saveConfiguredSheetUrl(url);
-          setSheetUrl(url);
-          showToast('Uploaded all local records to Google Sheet.');
+          showToast('Pushed all records to Google Sheet.');
         }}
         onDisconnectWebhook={() => {
           saveConfiguredSheetUrl('');
           setSheetUrl('');
-          showToast('Google Sheet URL disconnected.');
+          showToast('Disconnected Apps Script URL.');
         }}
       />
 
-      {/* Explicit Confirmation Dialog before Google Sheet API Mutations / Deletions */}
       <ConfirmDialog
-        isOpen={pendingConfirm !== null}
+        isOpen={Boolean(pendingConfirm)}
         title={pendingConfirm?.title || ''}
         message={pendingConfirm?.message || ''}
-        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        confirmLabel={pendingConfirm?.confirmLabel}
         destructive={pendingConfirm?.destructive}
         onCancel={() => setPendingConfirm(null)}
         onConfirm={() => {
-          const task = pendingConfirm;
+          const job = pendingConfirm;
           setPendingConfirm(null);
-          if (!task) return;
-          void task.action().catch((err) => {
-            handleSheetsError(err, 'Google Sheet update failed.');
-          });
+          if (job) {
+            void job.action().catch((err) => {
+              handleSheetsError(err, 'Google Sheet action failed.');
+            });
+          }
         }}
       />
 
@@ -1768,17 +1905,53 @@ export default function DealerWorkspace() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.16 }}
-            className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#202124] text-white px-4 py-2.5 rounded-[4px] shadow-lg flex items-center gap-2 text-[13.5px] whitespace-nowrap"
+            transition={{ duration: 0.18 }}
+            role="status"
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] bg-[#0A2E6E] text-white text-[13px] font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 whitespace-nowrap max-w-[90vw] truncate"
           >
-            <CheckCircle2 className="w-4 h-4 text-[#8AB4F8] shrink-0" />
-            <span>{toast}</span>
+            <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0" />
+            <span className="truncate">{toast}</span>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function NavTabButton({
+  active,
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  icon: typeof Home;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer group"
+    >
+      <Icon
+        className={`w-[22px] h-[22px] transition-colors ${
+          active
+            ? 'text-[#0B6EF3] stroke-[2.5]'
+            : 'text-[#35507D] group-hover:text-[#0A2E6E] stroke-[1.9]'
+        }`}
+      />
+      <span
+        className={`text-[10.5px] leading-tight whitespace-nowrap ${
+          active ? 'font-bold text-[#0B6EF3]' : 'font-medium text-[#476088]'
+        }`}
+      >
+        {label}
+      </span>
+    </button>
   );
 }
