@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   ClipboardCheck,
   Eye,
   EyeOff,
@@ -20,16 +19,14 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  LocalAuthUser,
-  loginLocal,
-  normalizeMobile,
-  resetLocalPassword,
-  signUpLocal,
-} from '@/lib/local-auth';
+  SalesAuthUser,
+  loginSales,
+  signUpSales,
+} from '@/lib/sales-auth';
 
 interface AuthScreenProps {
   initialMode?: 'login' | 'signup';
-  onAuthenticated: (user: LocalAuthUser) => void;
+  onAuthenticated: (user: SalesAuthUser) => void;
 }
 
 export default function AuthScreen({
@@ -44,38 +41,29 @@ export default function AuthScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
-
-  // Local Forgot Password Modal
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [resetMobile, setResetMobile] = useState('');
-  const [resetNewPass, setResetNewPass] = useState('');
-  const [resetError, setResetError] = useState<string | null>(null);
-  const [resetBusy, setResetBusy] = useState(false);
 
   const switchMode = (nextMode: 'login' | 'signup') => {
     setMode(nextMode);
     setError(null);
-    setSuccessNotice(null);
     setShowPassword(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccessNotice(null);
     setSubmitting(true);
 
     try {
       if (mode === 'signup') {
-        const res = await signUpLocal({ name, mobile, password });
+        const res = await signUpSales({ name, mobile, password });
         if (!res.ok) {
           setError(res.error);
           return;
         }
         onAuthenticated(res.user);
       } else {
-        const res = await loginLocal({ mobile, password, rememberMe });
+        const res = await loginSales({ mobile, password, rememberMe });
         if (!res.ok) {
           setError(res.error);
           return;
@@ -87,30 +75,6 @@ export default function AuthScreen({
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setResetError(null);
-    setResetBusy(true);
-    try {
-      const res = await resetLocalPassword({
-        mobile: resetMobile,
-        newPassword: resetNewPass,
-      });
-      if (!res.ok) {
-        setResetError(res.error);
-        return;
-      }
-      setMobile(normalizeMobile(resetMobile));
-      setPassword('');
-      setForgotOpen(false);
-      setResetMobile('');
-      setResetNewPass('');
-      setSuccessNotice('Password updated! Please login with your new password.');
-      setMode('login');
-    } finally {
-      setResetBusy(false);
-    }
-  };
 
   return (
     <div className="min-h-dvh w-full bg-[#EEF3FA] flex items-center justify-center sm:p-6">
@@ -190,15 +154,6 @@ export default function AuthScreen({
                   {error}
                 </div>
               )}
-              {successNotice && (
-                <div
-                  role="status"
-                  className="mb-3.5 px-3.5 py-2.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-[12.5px] font-semibold text-[#15803D] flex items-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{successNotice}</span>
-                </div>
-              )}
 
               {/* Form */}
               <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
@@ -247,7 +202,7 @@ export default function AuthScreen({
                       setPassword(e.target.value);
                       setError(null);
                     }}
-                    placeholder="Password"
+                    placeholder={mode === 'signup' ? 'Password (at least 6 characters)' : 'Password'}
                     aria-label="Password"
                     autoComplete={
                       mode === 'signup' ? 'new-password' : 'current-password'
@@ -289,12 +244,7 @@ export default function AuthScreen({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setResetMobile(mobile);
-                        setResetNewPass('');
-                        setResetError(null);
-                        setForgotOpen(true);
-                      }}
+                      onClick={() => setForgotOpen(true)}
                       className="text-[13px] font-bold text-[#0B6EF3] hover:text-[#0752D8] hover:underline cursor-pointer"
                     >
                       Forgot Password?
@@ -314,7 +264,7 @@ export default function AuthScreen({
                   ) : (
                     <LogIn className="w-5 h-5 stroke-[2.3]" />
                   )}
-                  <span>{mode === 'signup' ? 'Sign Up' : 'Login'}</span>
+                  <span>{submitting ? (mode === 'signup' ? 'Signing up…' : 'Logging in…') : mode === 'signup' ? 'Sign Up' : 'Login'}</span>
                 </button>
               </form>
 
@@ -325,6 +275,7 @@ export default function AuthScreen({
                   : "Don't have an account? "}
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() =>
                     switchMode(mode === 'signup' ? 'login' : 'signup')
                   }
@@ -383,7 +334,7 @@ export default function AuthScreen({
           />
         </div>
 
-        {/* Forgot Password Modal (Local Reset — ready for Firebase later) */}
+        {/* Password recovery requires identity verification by an administrator. */}
         <AnimatePresence>
           {forgotOpen && (
             <motion.div
@@ -416,48 +367,15 @@ export default function AuthScreen({
                 </div>
 
                 <p className="text-[12.5px] text-[#52698E]">
-                  Enter your registered mobile number and choose a new password.
+                  Contact your administrator to recover your account. For your security, a password cannot be reset using only a mobile number.
                 </p>
-
-                {resetError && (
-                  <p className="px-3 py-2 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[12px] font-semibold text-[#B91C1C]">
-                    {resetError}
-                  </p>
-                )}
-
-                <form onSubmit={handleResetPassword} className="space-y-3">
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-[#35507D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      value={resetMobile}
-                      onChange={(e) =>
-                        setResetMobile(e.target.value.replace(/[^\d+\s-]/g, ''))
-                      }
-                      placeholder="Registered Mobile Number"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3]"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#35507D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="password"
-                      value={resetNewPass}
-                      onChange={(e) => setResetNewPass(e.target.value)}
-                      placeholder="New Password"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={resetBusy}
-                    className="w-full h-11 rounded-xl bg-[#0B6EF3] hover:bg-[#0758D4] text-white text-[14px] font-bold flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {resetBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>Update Password</span>
-                  </button>
-                </form>
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(false)}
+                  className="w-full h-11 rounded-xl bg-[#0B6EF3] text-white text-[14px] font-bold cursor-pointer"
+                >
+                  Back to Login
+                </button>
               </motion.div>
             </motion.div>
           )}

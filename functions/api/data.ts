@@ -1,3 +1,5 @@
+import firebaseConfig from '../../lib/sales-firebase-config.json';
+
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   all<T = unknown>(): Promise<{ results: T[] }>;
@@ -43,8 +45,40 @@ function isSameOrigin(request: Request): boolean {
   return !origin || origin === new URL(request.url).origin;
 }
 
+// Firebase verifies the ID token against the configured project. No admin key is bundled.
+async function authorize(request: Request): Promise<Response | null> {
+  const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
+  if (!token || token.length > 8192) return json({ error: 'Login required.' }, 401);
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token }),
+      }
+    );
+    if (response.status === 400 || response.status === 401) {
+      return json({ error: 'Invalid or expired session.' }, 401);
+    }
+    if (!response.ok) return json({ error: 'Authentication service unavailable.' }, 503);
+    const result = await response.json() as {
+      users?: { localId?: string; email?: string; disabled?: boolean }[];
+    };
+    const user = result.users?.[0];
+    if (!user?.localId || user.disabled || !/^\d{10}@sales\.sarkpe-d64ec\.firebaseapp\.com$/i.test(user.email || '')) {
+      return json({ error: 'Sales account required.' }, 403);
+    }
+    return null;
+  } catch {
+    return json({ error: 'Authentication service unavailable.' }, 503);
+  }
+}
+
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
   if (!isSameOrigin(request)) return json({ error: 'Forbidden' }, 403);
+  const authError = await authorize(request);
+  if (authError) return authError;
   try {
     const { results } = await env.SALES_DB
       .prepare('SELECT key, value FROM sales_meta')
@@ -82,6 +116,8 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
 
 export async function onRequestPost({ request, env }: PagesContext): Promise<Response> {
   if (!isSameOrigin(request)) return json({ error: 'Forbidden' }, 403);
+  const authError = await authorize(request);
+  if (authError) return authError;
   try {
     const body = await request.text();
     if (body.length > 10_000_000) return json({ error: 'Payload too large.' }, 413);

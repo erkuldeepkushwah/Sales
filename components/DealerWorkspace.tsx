@@ -67,11 +67,11 @@ import GoogleSheetModal from './GoogleSheetModal';
 import ConfirmDialog from './ConfirmDialog';
 import AuthScreen from './AuthScreen';
 import {
-  LocalAuthUser,
-  getActiveLocalSession,
-  hasLocalAccounts,
-  logoutLocal,
-} from '@/lib/local-auth';
+  SalesAuthUser,
+  authenticatedDataFetch,
+  subscribeSalesAuth,
+  logoutSales,
+} from '@/lib/sales-auth';
 import {
   GOOGLE_SHEET_URL_STORAGE_KEY,
   fetchAllFromGoogleSheet,
@@ -185,7 +185,7 @@ function useLocalStorageState<T>(
           new CustomEvent('local-store-change', { detail: key })
         );
         if (D1_STORAGE_KEYS.has(key)) {
-          void fetch('/api/data', {
+          void authenticatedDataFetch({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key, value: next }),
@@ -336,15 +336,13 @@ export default function DealerWorkspace() {
     () => true,
     () => false
   );
-  const [authUserOverride, setAuthUserOverride] = useState<
-    LocalAuthUser | null | undefined
-  >(undefined);
-  const activeAuthUser =
-    authUserOverride !== undefined
-      ? authUserOverride
-      : isHydrated
-      ? getActiveLocalSession()
-      : null;
+  const [activeAuthUser, setActiveAuthUser] = useState<SalesAuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  useEffect(() => subscribeSalesAuth((user) => {
+    setActiveAuthUser(user);
+    setAuthReady(true);
+  }), []);
+  const activeAuthId = activeAuthUser?.id;
 
   const isOnline = useSyncExternalStore(
     useCallback((cb: () => void) => {
@@ -432,11 +430,12 @@ export default function DealerWorkspace() {
   });
 
   React.useEffect(() => {
+    if (!activeAuthId) return;
     let active = true;
     const localSnapshot = initialSnapshotRef.current;
 
     const hydrateFromServer = async () => {
-      const response = await fetch('/api/data', { cache: 'no-store' });
+      const response = await authenticatedDataFetch({ cache: 'no-store' });
       if (!response.ok) throw new Error('Could not load saved data.');
       const result = (await response.json()) as { data?: Record<string, unknown> };
       const serverData = result.data || {};
@@ -461,7 +460,7 @@ export default function DealerWorkspace() {
           } else {
             value = localSnapshot[key];
           }
-          const saveResponse = await fetch('/api/data', {
+          const saveResponse = await authenticatedDataFetch({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key, value }),
@@ -480,7 +479,7 @@ export default function DealerWorkspace() {
       active = false;
       window.removeEventListener('d1-sync-error', handleSyncError);
     };
-  }, [showToast]);
+  }, [activeAuthId, showToast]);
 
   const handleSheetsError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -559,6 +558,7 @@ export default function DealerWorkspace() {
   );
 
   React.useEffect(() => {
+    if (!activeAuthId) return;
     const activeUrl = sheetUrl.trim();
     if (!activeUrl) return;
     let cancelled = false;
@@ -570,7 +570,7 @@ export default function DealerWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [sheetUrl, applySheetSnapshot]);
+  }, [activeAuthId, sheetUrl, applySheetSnapshot]);
 
   const refreshSpreadsheets = useCallback(
     async (tokenOverride?: string) => {
@@ -1269,16 +1269,21 @@ export default function DealerWorkspace() {
       c.callOutcome === 'Hot Lead / Quote Sent'
   );
 
-  const handleLogout = () => {
-    logoutLocal();
-    setAuthUserOverride(null);
+  const handleLogout = async () => {
+    try {
+      await logoutSales();
+    } catch {
+      showToast('Could not log out. Please try again.');
+      return;
+    }
+    setActiveAuthUser(null);
     setDrawerOpen(false);
     setActiveTab('home');
     setMobileScreen('list');
     showToast('Logged out successfully.');
   };
 
-  if (!isHydrated) {
+  if (!isHydrated || !authReady) {
     return (
       <div className="min-h-dvh w-full bg-[#EEF3FA] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -1295,9 +1300,9 @@ export default function DealerWorkspace() {
     return (
       <>
         <AuthScreen
-          initialMode={hasLocalAccounts() ? 'login' : 'signup'}
+          initialMode="login"
           onAuthenticated={(user) => {
-            setAuthUserOverride(user);
+            setActiveAuthUser(user);
             showToast(`Welcome, ${user.name}!`);
           }}
         />
