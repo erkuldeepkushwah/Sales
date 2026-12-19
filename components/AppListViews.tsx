@@ -509,7 +509,7 @@ export default function AppListViews({
               ))}
             </div>
           </div>
-        ))}{!searchQuery.trim() && dealers.length > visibleCount && <div ref={loadMoreRef} className="h-8" aria-label="Loading more dealers" />}</>}
+        ))}{!searchQuery.trim() && dealers.length > visibleCount && <div ref={loadMoreRef} className="h-8" aria-label="Loading more dealers" />}</>)}
     </div>
   );
 }
