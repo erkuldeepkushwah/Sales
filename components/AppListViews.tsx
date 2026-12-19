@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapPin,
   MessageSquare,
@@ -48,6 +48,25 @@ export default function AppListViews({
 }: AppListViewsProps) {
   const [assistantQuery, setAssistantQuery] = useState('');
   const [listening, setListening] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(20);
+  const listRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setVisibleCount(20);
+    listRef.current?.scrollTo({ top: 0 });
+  }, [section, searchQuery]);
+
+  useEffect(() => {
+    const root = listRef.current;
+    const target = loadMoreRef.current;
+    if (!root || !target) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) setVisibleCount((count) => count + 20);
+    }, { root, rootMargin: '240px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [section, searchQuery, visibleCount]);
 
   const groupedDealers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -62,7 +81,7 @@ export default function AppListViews({
       : dealers;
 
     const groups = new Map<string, DealerRecord[]>();
-    for (const d of filtered) {
+    for (const d of (searchQuery.trim() ? filtered : filtered.slice(0, visibleCount))) {
       const key = (d.cityDistrict || 'OTHER').toUpperCase();
       const arr = groups.get(key) || [];
       arr.push(d);
@@ -76,7 +95,7 @@ export default function AppListViews({
       return a.localeCompare(b);
     });
     return entries;
-  }, [dealers, searchQuery]);
+  }, [dealers, searchQuery, visibleCount]);
 
   const filteredCalls = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -89,6 +108,8 @@ export default function AppListViews({
         c.cityDistrict.toLowerCase().includes(q)
     );
   }, [callLogs, searchQuery]);
+
+  const visibleCalls = searchQuery.trim() ? filteredCalls : filteredCalls.slice(0, visibleCount);
 
   const filteredExpenses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -257,13 +278,13 @@ export default function AppListViews({
 
   if (section === 'visits') {
     return (
-      <div className="flex-1 overflow-y-auto fs-scroll px-4 py-3 bg-white pb-28 space-y-2.5">
+      <div ref={listRef} className="flex-1 overflow-y-auto fs-scroll px-4 py-3 bg-white pb-28 space-y-2.5">
         {filteredCalls.length === 0 ? (
           <div className="py-16 px-6 text-center text-[14px] text-[#52698E]">
             No daily visits logged yet. Tap + to add a visit.
           </div>
         ) : (
-          filteredCalls.map((call) => (
+          visibleCalls.map((call) => (
             <div
               key={call.id}
               onClick={() => onSelectCallLog(call)}
@@ -321,6 +342,7 @@ export default function AppListViews({
             </div>
           ))
         )}
+        {!searchQuery.trim() && visibleCalls.length < filteredCalls.length && <div ref={loadMoreRef} className="h-8" aria-label="Loading more visits" />}
       </div>
     );
   }
@@ -390,13 +412,13 @@ export default function AppListViews({
 
   // Dealer List styled in Field Sales Navy + Electric Blue theme
   return (
-    <div className="flex-1 overflow-y-auto fs-scroll bg-white pb-28">
+    <div ref={listRef} className="flex-1 overflow-y-auto fs-scroll bg-white pb-28">
       {groupedDealers.length === 0 ? (
         <div className="py-16 px-6 text-center text-[14px] text-[#52698E]">
           No dealers found.
         </div>
       ) : (
-        groupedDealers.map(([city, items]) => (
+        <>{groupedDealers.map(([city, items]) => (
           <div key={city}>
             <div className="px-4 py-2 flex items-center gap-2 bg-[#F5F8FD] sticky top-0 z-10 border-y border-[#E6ECF5]">
               <span className="text-[12.5px] font-bold text-[#0A2E6E] tracking-wide">
@@ -487,8 +509,7 @@ export default function AppListViews({
               ))}
             </div>
           </div>
-        ))
-      )}
+        ))}{!searchQuery.trim() && dealers.length > visibleCount && <div ref={loadMoreRef} className="h-8" aria-label="Loading more dealers" />}</>}
     </div>
   );
 }
