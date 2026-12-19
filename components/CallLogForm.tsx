@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, Camera, Image as ImageIcon, MapPin, Minus, Plus, Trash2 } from 'lucide-react';
+import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
 import { CallLogRecord } from '@/lib/types';
 import {
   formatAppSheetDate,
@@ -9,6 +9,7 @@ import {
   toDateInputValue,
   toDatetimeLocalValue,
 } from '@/lib/seed-data';
+import PhotoCaptureField from './PhotoCaptureField';
 
 interface CallLogFormProps {
   formData: CallLogRecord;
@@ -54,49 +55,6 @@ export default function CallLogForm({
 
   const visitDateRef = useRef<HTMLInputElement>(null);
   const followUpRef = useRef<HTMLInputElement>(null);
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const galleryRef = useRef<HTMLInputElement>(null);
-  const [processingPhoto, setProcessingPhoto] = useState(false);
-
-  const handlePhoto = async (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      onNotify('Please select an image.');
-      return;
-    }
-    setProcessingPhoto(true);
-    try {
-      const photo = await new Promise<string>((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return reject(new Error('Canvas unavailable'));
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          let data = canvas.toDataURL('image/jpeg', 0.7);
-          if (data.length > 180_000) data = canvas.toDataURL('image/jpeg', 0.4);
-          if (data.length > 180_000) return reject(new Error('Image too large'));
-          resolve(data);
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(url);
-          reject(new Error('Cannot read image'));
-        };
-        img.src = url;
-      });
-      onChange({ ...formData, shopPhoto: photo });
-      onNotify('Shop photo selected. Save the form to keep it.');
-    } catch {
-      onNotify('Could not process photo. Try a smaller image.');
-    } finally {
-      setProcessingPhoto(false);
-    }
-  };
 
   const displayedOrderValue = isEditingOrder
     ? orderInput
@@ -725,26 +683,14 @@ export default function CallLogForm({
         </div>
       </div>
 
-      <div>
-        <label className="block text-[14.5px] text-[#3C4043] mb-1.5">Shop_Photo</label>
-        <div className="flex gap-2">
-          <button type="button" disabled={processingPhoto} onClick={() => cameraRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2 disabled:opacity-50">
-            <Camera className="w-5 h-5" /> Camera
-          </button>
-          <button type="button" disabled={processingPhoto} onClick={() => galleryRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2 disabled:opacity-50">
-            <ImageIcon className="w-5 h-5" /> Gallery
-          </button>
-        </div>
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take shop photo with camera" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        <input ref={galleryRef} type="file" accept="image/*" className="sr-only" aria-label="Choose shop photo from gallery" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        {formData.shopPhoto && (
-          <div className="mt-2 relative w-fit">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={formData.shopPhoto} alt="Selected shop" className="h-32 max-w-full rounded object-cover" />
-            <button type="button" aria-label="Remove shop photo" onClick={() => onChange({ ...formData, shopPhoto: '' })} className="absolute top-1 right-1 p-1 rounded bg-white text-[#D93025]"><Trash2 className="w-4 h-4" /></button>
-          </div>
-        )}
-      </div>
+      <PhotoCaptureField
+        label="Shop_Photo"
+        value={formData.shopPhoto || ''}
+        alt="Selected shop"
+        onChange={(photo) => onChange({ ...formData, shopPhoto: photo })}
+        onNotify={onNotify}
+        successMessage="Shop photo selected. Save the form to keep it."
+      />
 
       <div>
         <label htmlFor="call-remarks" className="block text-[14.5px] text-[#3C4043] mb-1.5">Remarks</label>

@@ -25,6 +25,7 @@ interface AppListViewsProps {
   onSelectDealer: (dealer: DealerRecord) => void;
   onQuickLogCall: (dealer: DealerRecord) => void;
   onSelectCallLog: (call: CallLogRecord) => void;
+  onSelectExpense: (expense: ExpenseRecord) => void;
   onDeleteCallLog: (id: string) => void;
   onDeleteExpense: (id: string) => void;
   onNotify: (msg: string) => void;
@@ -39,6 +40,7 @@ export default function AppListViews({
   onSelectDealer,
   onQuickLogCall,
   onSelectCallLog,
+  onSelectExpense,
   onDeleteCallLog,
   onDeleteExpense,
   onNotify,
@@ -286,6 +288,16 @@ export default function AppListViews({
                     <span aria-hidden="true">·</span>
                     <span>{formatAppSheetDate(call.visitDate)}</span>
                   </div>
+                  {call.shopPhoto && (
+                    <div className="mt-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={call.shopPhoto}
+                        alt={`${call.shopName} photo`}
+                        className="h-14 w-14 rounded-[4px] object-cover border border-[#DADCE0]"
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <span className="text-[13.5px] font-medium text-[#202124] tabular-nums">
@@ -322,7 +334,8 @@ export default function AppListViews({
           filteredExpenses.map((exp) => (
             <div
               key={exp.id}
-              className="px-4 py-3.5 hover:bg-[#F8F9FA] transition-colors"
+              onClick={() => onSelectExpense(exp)}
+              className="px-4 py-3.5 hover:bg-[#F8F9FA] transition-colors cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -338,6 +351,16 @@ export default function AppListViews({
                       {exp.remarks}
                     </p>
                   )}
+                  {exp.odoBillPhoto && (
+                    <div className="mt-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={exp.odoBillPhoto}
+                        alt="Odometer bill"
+                        className="h-14 w-14 rounded-[4px] object-cover border border-[#DADCE0]"
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-[14.5px] font-semibold text-[#202124] tabular-nums">
@@ -345,7 +368,10 @@ export default function AppListViews({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onDeleteExpense(exp.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteExpense(exp.id);
+                    }}
                     aria-label="Delete expense"
                     className="p-1.5 text-[#5F6368] hover:text-[#D93025] rounded-[4px]"
                   >

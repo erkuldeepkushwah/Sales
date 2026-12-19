@@ -241,8 +241,8 @@ export async function readAllFromSpreadsheet(
 
   const ranges = [
     encodeURIComponent(`'${SHEET_TABS.DEALERS}'!A1:P`),
-    encodeURIComponent(`'${SHEET_TABS.CALLS}'!A1:T`),
-    encodeURIComponent(`'${SHEET_TABS.EXPENSES}'!A1:H`),
+    encodeURIComponent(`'${SHEET_TABS.CALLS}'!A1:W`),
+    encodeURIComponent(`'${SHEET_TABS.EXPENSES}'!A1:O`),
   ]
     .map((r) => `ranges=${r}`)
     .join('&');
@@ -421,8 +421,8 @@ export async function writeAllToSpreadsheet(
 
   const clearRanges = [
     `'${SHEET_TABS.DEALERS}'!A1:P`,
-    `'${SHEET_TABS.CALLS}'!A1:T`,
-    `'${SHEET_TABS.EXPENSES}'!A1:H`,
+    `'${SHEET_TABS.CALLS}'!A1:W`,
+    `'${SHEET_TABS.EXPENSES}'!A1:O`,
   ];
 
   await googleFetch(

@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, Camera, Image as ImageIcon, MapPin, Minus, Plus, Trash2 } from 'lucide-react';
+import { Calendar, MapPin, Minus, Plus } from 'lucide-react';
 import { ExpenseCategory, ExpenseRecord } from '@/lib/types';
 import {
   EXPENSE_CATEGORY_OPTIONS,
   formatAppSheetDate,
   toDateInputValue,
 } from '@/lib/seed-data';
+import PhotoCaptureField from './PhotoCaptureField';
 
 interface ExpenseFormProps {
   formData: ExpenseRecord;
@@ -29,44 +30,7 @@ export default function ExpenseForm({
   );
   const [isEditing, setIsEditing] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const galleryRef = useRef<HTMLInputElement>(null);
-  const [processingPhoto, setProcessingPhoto] = useState(false);
   const [locating, setLocating] = useState(false);
-
-  const handlePhoto = async (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) return onNotify('Please select an image.');
-    setProcessingPhoto(true);
-    try {
-      const photo = await new Promise<string>((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return reject(new Error('Canvas unavailable'));
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          let data = canvas.toDataURL('image/jpeg', 0.7);
-          if (data.length > 180_000) data = canvas.toDataURL('image/jpeg', 0.4);
-          if (data.length > 180_000) return reject(new Error('Image too large'));
-          resolve(data);
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Invalid image')); };
-        img.src = url;
-      });
-      onChange({ ...formData, odoBillPhoto: photo });
-      onNotify('Odometer bill photo selected. Save the form to keep it.');
-    } catch {
-      onNotify('Could not process photo. Try a smaller image.');
-    } finally {
-      setProcessingPhoto(false);
-    }
-  };
 
   const captureLocation = () => {
     if (!navigator.geolocation) return onNotify('Location unavailable. Enter coordinates manually.');
@@ -289,20 +253,14 @@ export default function ExpenseForm({
         <label htmlFor={field} className="block text-[14.5px] text-[#3C4043] mb-1.5">{field === 'fuelExpense' ? 'Fuel_Expense' : 'Hotel_Food_Expense'}</label>
         <div className="flex items-center h-[48px] border border-[#C4C7CC] rounded-[4px]"><span className="pl-3">₹</span><input id={field} type="number" min="0" step="0.01" value={formData[field] ?? 0} onChange={(e) => updateExpense(field, Number(e.target.value))} className="w-full h-full px-2 outline-none" /></div>
       </div>)}
-      <div>
-        <label className="block text-[14.5px] text-[#3C4043] mb-1.5">Odo_Bill_Photo</label>
-        <div className="flex gap-2">
-          <button type="button" disabled={processingPhoto} onClick={() => cameraRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2"><Camera className="w-5 h-5" /> Camera</button>
-          <button type="button" disabled={processingPhoto} onClick={() => galleryRef.current?.click()} className="flex-1 h-[48px] border border-[#C4C7CC] rounded-[4px] flex items-center justify-center gap-2"><ImageIcon className="w-5 h-5" /> Gallery</button>
-        </div>
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" aria-label="Take odometer bill photo" className="sr-only" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        <input ref={galleryRef} type="file" accept="image/*" aria-label="Choose odometer bill photo" className="sr-only" onChange={(e) => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        {formData.odoBillPhoto && <div className="relative w-fit mt-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={formData.odoBillPhoto} alt="Odometer bill" className="h-32 max-w-full rounded object-cover" />
-          <button type="button" aria-label="Remove bill photo" onClick={() => onChange({ ...formData, odoBillPhoto: '' })} className="absolute top-1 right-1 p-1 bg-white text-[#D93025] rounded"><Trash2 className="w-4 h-4" /></button>
-        </div>}
-      </div>
+      <PhotoCaptureField
+        label="Odo_Bill_Photo"
+        value={formData.odoBillPhoto || ''}
+        alt="Odometer bill"
+        onChange={(photo) => onChange({ ...formData, odoBillPhoto: photo })}
+        onNotify={onNotify}
+        successMessage="Odometer bill photo selected. Save the form to keep it."
+      />
       <div>
         <label htmlFor="exp-gps" className="block text-[14.5px] text-[#3C4043] mb-1.5">GPS_CheckIn</label>
         <div className="flex h-[48px] border border-[#C4C7CC] rounded-[4px]"><input id="exp-gps" type="text" value={formData.gpsCheckIn || ''} onChange={(e) => onChange({ ...formData, gpsCheckIn: e.target.value })} className="flex-1 min-w-0 px-3.5 outline-none" /><button type="button" disabled={locating} onClick={captureLocation} aria-label="Capture GPS check-in" className="w-[48px] flex items-center justify-center"><MapPin className={`w-5 h-5 ${locating ? 'animate-pulse' : ''}`} /></button></div>

@@ -291,6 +291,7 @@ export default function DealerWorkspace() {
 
   const [expenseForm, setExpenseForm] =
     useState<ExpenseRecord>(createBlankExpense);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
 
   const [dealerErrors, setDealerErrors] = useState<{
     dealerId?: boolean;
@@ -347,20 +348,22 @@ export default function DealerWorkspace() {
     }, 2800);
   }, []);
 
+  const initialSnapshotRef = React.useRef<Record<string, unknown>>({
+    [STORAGE_KEYS.DEALERS]: dealers,
+    [STORAGE_KEYS.CALL_LOGS]: callLogs,
+    [STORAGE_KEYS.EXPENSES]: expenses,
+    [STORAGE_KEYS.SHOPS]: shops,
+    [STORAGE_KEYS.SALESMEN]: salesmen,
+    [STORAGE_KEYS.CITIES]: cities,
+  });
+
   React.useEffect(() => {
     let active = true;
-    const localSnapshot: Record<string, unknown> = {
-      [STORAGE_KEYS.DEALERS]: dealers,
-      [STORAGE_KEYS.CALL_LOGS]: callLogs,
-      [STORAGE_KEYS.EXPENSES]: expenses,
-      [STORAGE_KEYS.SHOPS]: shops,
-      [STORAGE_KEYS.SALESMEN]: salesmen,
-      [STORAGE_KEYS.CITIES]: cities,
-    };
+    const localSnapshot = initialSnapshotRef.current;
 
-    const hydrateFromD1 = async () => {
+    const hydrateFromServer = async () => {
       const response = await fetch('/api/data', { cache: 'no-store' });
-      if (!response.ok) throw new Error('Could not load Cloudflare D1 data.');
+      if (!response.ok) throw new Error('Could not load saved data.');
       const result = (await response.json()) as { data?: Record<string, unknown> };
       const serverData = result.data || {};
 
@@ -389,21 +392,21 @@ export default function DealerWorkspace() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key, value }),
           });
-          if (!saveResponse.ok) throw new Error('Could not initialize Cloudflare D1 data.');
+          if (!saveResponse.ok) throw new Error('Could not initialize saved data.');
         }
       }
     };
 
-    void hydrateFromD1().catch(() => {
-      if (active) showToast('Cloudflare D1 sync failed. Check your connection.');
+    void hydrateFromServer().catch(() => {
+      if (active) showToast('Server sync unavailable. Using local records.');
     });
-    const handleD1Error = () => showToast('Cloudflare D1 save failed. Please retry.');
-    window.addEventListener('d1-sync-error', handleD1Error);
+    const handleSyncError = () => showToast('Server save failed. Saved locally.');
+    window.addEventListener('d1-sync-error', handleSyncError);
     return () => {
       active = false;
-      window.removeEventListener('d1-sync-error', handleD1Error);
+      window.removeEventListener('d1-sync-error', handleSyncError);
     };
-  }, []);
+  }, [showToast]);
 
   const handleSheetsError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -670,6 +673,7 @@ export default function DealerWorkspace() {
       setActiveForm('call');
     } else if (targetSection === 'expenses') {
       setExpenseForm(createBlankExpense());
+      setEditingExpenseId(null);
       setExpenseErrors({});
       setActiveForm('expense');
     } else {
@@ -693,6 +697,7 @@ export default function DealerWorkspace() {
       setCallErrors({});
     } else {
       setExpenseForm(createBlankExpense());
+      setEditingExpenseId(null);
       setExpenseErrors({});
     }
     setMobileScreen('list');
@@ -887,12 +892,21 @@ export default function DealerWorkspace() {
       }
 
       setExpenseErrors({});
-      const newExp: ExpenseRecord = {
-        ...expenseForm,
-        id: `exp-${Date.now()}`,
-        createdAt: new Date().toISOString(),
-      };
-      const nextExpenses = [newExp, ...expenses];
+      let newExp: ExpenseRecord;
+      let nextExpenses: ExpenseRecord[];
+      if (editingExpenseId) {
+        newExp = { ...expenseForm, id: editingExpenseId };
+        nextExpenses = expenses.map((e) =>
+          e.id === editingExpenseId ? newExp : e
+        );
+      } else {
+        newExp = {
+          ...expenseForm,
+          id: `exp-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+        };
+        nextExpenses = [newExp, ...expenses];
+      }
       setExpenses(nextExpenses);
 
       if (googleToken && selectedSpreadsheetId) {
@@ -927,10 +941,15 @@ export default function DealerWorkspace() {
             showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)} locally`)
           );
       } else {
-        showToast(`Saved expense ₹${expenseForm.amount.toFixed(2)}`);
+        showToast(
+          editingExpenseId
+            ? `Updated expense ₹${expenseForm.amount.toFixed(2)}`
+            : `Saved expense ₹${expenseForm.amount.toFixed(2)}`
+        );
       }
 
       setExpenseForm(createBlankExpense());
+      setEditingExpenseId(null);
       setSection('expenses');
       setMobileScreen('list');
     }
@@ -967,6 +986,14 @@ export default function DealerWorkspace() {
     setEditingCallId(call.id);
     setCallErrors({});
     setActiveForm('call');
+    setMobileScreen('form');
+  };
+
+  const handleSelectExpense = (expense: ExpenseRecord) => {
+    setExpenseForm({ ...expense });
+    setEditingExpenseId(expense.id);
+    setExpenseErrors({});
+    setActiveForm('expense');
     setMobileScreen('form');
   };
 
@@ -1139,6 +1166,7 @@ export default function DealerWorkspace() {
             onSelectDealer={handleSelectDealer}
             onQuickLogCall={handleQuickLogCall}
             onSelectCallLog={handleSelectCallLog}
+            onSelectExpense={handleSelectExpense}
             onDeleteCallLog={(id) => {
               if (googleToken && selectedSpreadsheetId) {
                 const target = callLogs.find((c) => c.id === id);
