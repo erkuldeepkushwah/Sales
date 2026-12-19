@@ -154,11 +154,49 @@ export function ShopVisitForm({
     <div className="space-y-4 pb-6">
       <div className="rounded-2xl border border-[#DCE6F5] bg-white p-4 space-y-4 fs-card-shadow">
         <FormBannerCard
-          icon={Store}
-          title="Shop & Visit Details"
-          subtitle="Add shop visit information"
+          icon={MapPin}
+          title={
+            formData.visitStatus === 'planned'
+              ? 'Plan New Visit'
+              : 'Visit Details'
+          }
+          subtitle={
+            formData.visitStatus === 'planned'
+              ? 'Schedule a shop you need to visit'
+              : 'Log a completed shop visit'
+          }
           centered
         />
+
+        {/* Visit Status Toggle */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EEF3FA]">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ ...formData, visitStatus: 'planned' })
+            }
+            className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
+              formData.visitStatus === 'planned'
+                ? 'bg-[#0B6EF3] text-white shadow-xs'
+                : 'text-[#476088] hover:text-[#0A2E6E]'
+            }`}
+          >
+            To Visit (Plan)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ ...formData, visitStatus: 'completed' })
+            }
+            className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
+              formData.visitStatus !== 'planned'
+                ? 'bg-[#15803D] text-white shadow-xs'
+                : 'text-[#476088] hover:text-[#0A2E6E]'
+            }`}
+          >
+            Visited (Done)
+          </button>
+        </div>
 
         {/* Visit Date */}
         <div>
@@ -381,7 +419,11 @@ export function ShopVisitForm({
         className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
       >
         <Save className="w-5 h-5" />
-        <span>Save Visit</span>
+        <span>
+          {formData.visitStatus === 'planned'
+            ? 'Save Planned Visit'
+            : 'Save Completed Visit'}
+        </span>
       </button>
     </div>
   );

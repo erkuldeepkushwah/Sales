@@ -97,6 +97,7 @@ export interface CallLogRecord {
   verifiedAt?: string;
   remarks?: string;
   dispatchSent?: string;
+  visitStatus?: 'planned' | 'completed';
   createdAt: string;
 }
 
@@ -133,9 +134,10 @@ export type ActiveFormKind =
   | 'outcome'
   | 'expense';
 
-export type BottomTabId = 'home' | 'dealers' | 'reports' | 'profile';
+export type BottomTabId = 'home' | 'dealers' | 'visits' | 'reports' | 'profile';
 export type HomeHubTheme =
   | 'shop'
+  | 'visit'
   | 'verification'
   | 'order'
   | 'outcome'

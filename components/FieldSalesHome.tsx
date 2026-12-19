@@ -36,6 +36,11 @@ interface FieldSalesHomeProps {
   onStartAction: (
     action:
       | 'shop'
+      | 'new-dealer'
+      | 'visit'
+      | 'visits'
+      | 'visits-pending'
+      | 'visits-completed'
       | 'verification'
       | 'order'
       | 'outcome'
@@ -54,7 +59,8 @@ const HUB_THEMES: Record<
     subtitle: string;
     image: string;
     primaryAction:
-      | 'shop'
+      | 'dealers'
+      | 'visit'
       | 'verification'
       | 'order'
       | 'outcome'
@@ -62,11 +68,18 @@ const HUB_THEMES: Record<
   }
 > = {
   shop: {
-    pill: 'Shop & Visit',
-    title: 'Shop & Visit',
-    subtitle: 'Daily Sales Visit Management',
+    pill: 'Shop',
+    title: 'Shop & Dealers',
+    subtitle: 'Browse dealer directory (20 per scroll) & add new shops',
     image: '/images/banner_shop_visit.jpg',
-    primaryAction: 'shop',
+    primaryAction: 'dealers',
+  },
+  visit: {
+    pill: 'Visit',
+    title: 'Field Visits',
+    subtitle: 'Track where to visit, completed visits & add new visit',
+    image: '/images/banner_visit_outcome.jpg',
+    primaryAction: 'visit',
   },
   verification: {
     pill: 'Verification',
@@ -100,6 +113,7 @@ const HUB_THEMES: Record<
 
 const HUB_ORDER: HomeHubTheme[] = [
   'shop',
+  'visit',
   'verification',
   'order',
   'outcome',
@@ -187,8 +201,31 @@ export default function FieldSalesHome({
       return sum;
     }, 0);
 
+    const completedVisitsCount = callLogs.filter(
+      (c) => c.visitStatus !== 'planned'
+    ).length;
+    const plannedVisitsCount = callLogs.filter(
+      (c) => c.visitStatus === 'planned'
+    ).length;
+    const visitedShopNames = new Set(
+      callLogs
+        .filter((c) => c.visitStatus !== 'planned')
+        .map((c) => c.shopName.trim().toLowerCase())
+    );
+    const pendingDealersCount = dealers.filter(
+      (d) => !visitedShopNames.has(d.shopName.trim().toLowerCase())
+    ).length;
+    const uniqueCitiesCount = new Set(
+      dealers.map((d) => (d.cityDistrict || '').trim().toUpperCase()).filter(Boolean)
+    ).size;
+
     return {
-      visitsDisplay: todayVisits > 0 ? todayVisits : totalVisits,
+      visitsDisplay: todayVisits > 0 ? todayVisits : completedVisitsCount,
+      completedVisitsCount,
+      plannedVisitsCount,
+      pendingDealersCount,
+      totalToVisitCount: plannedVisitsCount + pendingDealersCount,
+      uniqueCitiesCount,
       ordersCount,
       totalOrderValue,
       totalPaymentCollected,
@@ -288,17 +325,41 @@ export default function FieldSalesHome({
         },
       ];
     }
+    if (hubTheme === 'visit') {
+      return [
+        {
+          label: 'To Visit',
+          value: String(stats.totalToVisitCount),
+          icon: MapPin,
+        },
+        {
+          label: 'Visited Done',
+          value: String(stats.completedVisitsCount),
+          icon: UserCheck,
+        },
+        {
+          label: 'Planned Visits',
+          value: String(stats.plannedVisitsCount),
+          icon: Calendar,
+        },
+        {
+          label: 'Follow-ups',
+          value: String(stats.followUpsCount),
+          icon: ClipboardList,
+        },
+      ];
+    }
     return [
-      { label: 'Total Visits', value: String(stats.visitsDisplay), icon: Store },
+      { label: 'Total Shops', value: String(dealers.length), icon: Store },
       {
-        label: 'Orders',
-        value: formatINR(stats.totalOrderValue),
-        icon: ShoppingCart,
+        label: 'Cities',
+        value: String(stats.uniqueCitiesCount),
+        icon: MapPin,
       },
       {
-        label: 'Tour Routes',
-        value: String(stats.routesCount),
-        icon: MapPin,
+        label: 'Pending Visit',
+        value: String(stats.pendingDealersCount),
+        icon: Calendar,
       },
       {
         label: 'Salesmen',
@@ -306,12 +367,17 @@ export default function FieldSalesHome({
         icon: UserCheck,
       },
     ];
-  }, [hubTheme, stats]);
+  }, [hubTheme, stats, dealers.length]);
 
   const quickActions = useMemo(() => {
     const items: Array<{
       id:
         | 'shop'
+        | 'new-dealer'
+        | 'visit'
+        | 'visits'
+        | 'visits-pending'
+        | 'visits-completed'
         | 'verification'
         | 'order'
         | 'outcome'
@@ -347,10 +413,10 @@ export default function FieldSalesHome({
           icon: BarChart3,
         },
         {
-          id: 'shop',
-          title: 'Shop & Visit Details',
-          subtitle: 'Add new shop visit',
-          icon: Store,
+          id: 'visit',
+          title: 'Add New Visit',
+          subtitle: 'Plan or log a shop visit',
+          icon: MapPin,
         }
       );
     } else if (hubTheme === 'verification') {
@@ -391,10 +457,10 @@ export default function FieldSalesHome({
           featured: true,
         },
         {
-          id: 'shop',
-          title: 'Shop & Visit Details',
-          subtitle: 'Add new shop visit',
-          icon: Store,
+          id: 'visits',
+          title: 'Visits Tracker',
+          subtitle: 'To Visit & Visited shops',
+          icon: MapPin,
         },
         {
           id: 'reports',
@@ -425,10 +491,10 @@ export default function FieldSalesHome({
           icon: ShoppingCart,
         },
         {
-          id: 'shop',
-          title: 'Shop & Visit Details',
-          subtitle: 'Add new shop visit',
-          icon: Store,
+          id: 'visits',
+          title: 'Visits Tracker',
+          subtitle: 'Where to visit & completed visits',
+          icon: MapPin,
         },
         {
           id: 'reports',
@@ -437,26 +503,54 @@ export default function FieldSalesHome({
           icon: BarChart3,
         }
       );
+    } else if (hubTheme === 'visit') {
+      items.push(
+        {
+          id: 'visit',
+          title: 'Add New Visit',
+          subtitle: 'Plan a new visit or log completed visit',
+          icon: MapPin,
+          featured: true,
+        },
+        {
+          id: 'visits-pending',
+          title: `To Visit (${stats.totalToVisitCount})`,
+          subtitle: 'Planned visits & pending dealers',
+          icon: Calendar,
+        },
+        {
+          id: 'visits-completed',
+          title: `Visited (${stats.completedVisitsCount})`,
+          subtitle: 'Shops already visited',
+          icon: UserCheck,
+        },
+        {
+          id: 'dealers',
+          title: 'Shop / Dealer List',
+          subtitle: 'View all dealers (20 per scroll)',
+          icon: Users,
+        }
+      );
     } else {
       items.push(
         {
-          id: 'shop',
-          title: 'Shop & Visit Details',
-          subtitle: 'Add new shop visit',
+          id: 'dealers',
+          title: `Shop / Dealer List (${dealers.length})`,
+          subtitle: 'Loads 20 dealers, scroll for more',
           icon: Store,
           featured: true,
         },
         {
-          id: 'dealers',
-          title: 'Dealer List',
-          subtitle: 'View all dealers',
+          id: 'new-dealer',
+          title: 'Add New Shop / Dealer',
+          subtitle: 'Register a new dealer record',
           icon: Users,
         },
         {
-          id: 'reports',
-          title: 'Daily Visit Report',
-          subtitle: "Today's visit summary",
-          icon: Calendar,
+          id: 'visits',
+          title: 'Visits (To Visit / Done)',
+          subtitle: 'Check pending & completed visits',
+          icon: MapPin,
         },
         {
           id: 'expense',
@@ -468,7 +562,7 @@ export default function FieldSalesHome({
     }
 
     return items;
-  }, [hubTheme]);
+  }, [hubTheme, dealers.length, stats.completedVisitsCount, stats.totalToVisitCount]);
 
   return (
     <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-2 pb-28 bg-white">

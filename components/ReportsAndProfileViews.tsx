@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   Fuel,
   IndianRupee,
+  LogOut,
   MapPin,
   Package,
   RefreshCw,
@@ -363,6 +364,8 @@ export function ProfileView({
   dealersCount,
   visitsCount,
   expensesCount,
+  userName,
+  userMobile,
   googleUserEmail,
   sheetConnectedName,
   isOnline,
@@ -371,10 +374,13 @@ export function ProfileView({
   onOpenSheetModal,
   onOpenExpense,
   onOpenDealerForm,
+  onLogout,
 }: {
   dealersCount: number;
   visitsCount: number;
   expensesCount: number;
+  userName?: string;
+  userMobile?: string;
   googleUserEmail?: string | null;
   sheetConnectedName?: string;
   isOnline: boolean;
@@ -383,6 +389,7 @@ export function ProfileView({
   onOpenSheetModal: () => void;
   onOpenExpense: () => void;
   onOpenDealerForm: () => void;
+  onLogout?: () => void;
 }) {
   return (
     <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-2 pb-28 bg-white space-y-4">
@@ -393,10 +400,10 @@ export function ProfileView({
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-bold truncate">
-            Field Sales Executive
+            {userName || 'Field Sales Executive'}
           </h2>
-          <p className="text-[12.5px] text-white/85 truncate">
-            {googleUserEmail || 'Local workspace active'}
+          <p className="text-[12.5px] text-white/85 truncate tabular-nums">
+            {userMobile ? `+91 ${userMobile}` : googleUserEmail || 'Local workspace active'}
           </p>
         </div>
       </div>
@@ -552,6 +559,17 @@ export function ProfileView({
           </div>
         </div>
       </div>
+
+      {onLogout && (
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full h-[46px] rounded-2xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#DC2626] text-[14px] font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        >
+          <LogOut className="w-4.5 h-4.5" />
+          <span>Logout</span>
+        </button>
+      )}
 
       <p className="text-center text-[11.5px] text-[#7A8FA8] flex items-center justify-center gap-1.5">
         <Calendar className="w-3.5 h-3.5" />

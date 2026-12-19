@@ -11,6 +11,8 @@ import {
   FileSpreadsheet,
   Home,
   IndianRupee,
+  LogOut,
+  MapPin,
   Menu,
   Pencil,
   Plus,
@@ -63,6 +65,13 @@ import SelectionModal from './SelectionModal';
 import AppListViews from './AppListViews';
 import GoogleSheetModal from './GoogleSheetModal';
 import ConfirmDialog from './ConfirmDialog';
+import AuthScreen from './AuthScreen';
+import {
+  LocalAuthUser,
+  getActiveLocalSession,
+  hasLocalAccounts,
+  logoutLocal,
+} from '@/lib/local-auth';
 import {
   GOOGLE_SHEET_URL_STORAGE_KEY,
   fetchAllFromGoogleSheet,
@@ -219,7 +228,9 @@ function createBlankDealer(): DealerRecord {
   };
 }
 
-function createBlankCallLog(): CallLogRecord {
+function createBlankCallLog(
+  visitStatus: 'planned' | 'completed' = 'completed'
+): CallLogRecord {
   return {
     id: '',
     callId: generateShortId(),
@@ -248,6 +259,7 @@ function createBlankCallLog(): CallLogRecord {
     shopPhoto: '',
     remarks: '',
     dispatchSent: 'Pending',
+    visitStatus,
     createdAt: new Date().toISOString(),
   };
 }
@@ -305,7 +317,8 @@ export default function DealerWorkspace() {
 
   // Navigation states
   const [activeTab, setActiveTab] = useState<BottomTabId>('home');
-  const [hubTheme, setHubTheme] = useState<HomeHubTheme>('expense');
+  const [hubTheme, setHubTheme] = useState<HomeHubTheme>('shop');
+  const [visitFilter, setVisitFilter] = useState<'pending' | 'completed' | 'all'>('pending');
   const [reportsTab, setReportsTab] = useState<'visits' | 'expenses' | 'routes'>('visits');
   const [mobileScreen, setMobileScreen] = useState<'list' | 'form'>('list');
   const [activeForm, setActiveForm] = useState<ActiveFormKind>('call');
@@ -318,6 +331,21 @@ export default function DealerWorkspace() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [showListSearch, setShowListSearch] = useState(false);
   const [listSearchQuery, setListSearchQuery] = useState('');
+  const isHydrated = useSyncExternalStore(
+    useCallback(() => () => {}, []),
+    () => true,
+    () => false
+  );
+  const [authUserOverride, setAuthUserOverride] = useState<
+    LocalAuthUser | null | undefined
+  >(undefined);
+  const activeAuthUser =
+    authUserOverride !== undefined
+      ? authUserOverride
+      : isHydrated
+      ? getActiveLocalSession()
+      : null;
+
   const isOnline = useSyncExternalStore(
     useCallback((cb: () => void) => {
       window.addEventListener('online', cb);
@@ -825,8 +853,17 @@ export default function DealerWorkspace() {
         ? `Order saved (${formatINR(savedCall.orderValuePreGst)})`
         : activeForm === 'outcome'
         ? `Outcome saved: ${savedCall.callOutcome}`
+        : savedCall.visitStatus === 'planned'
+        ? `Planned visit added for ${savedCall.shopName}`
         : `Visit saved for ${savedCall.shopName}`
     );
+
+    if (savedCall.visitStatus === 'planned') {
+      setVisitFilter('pending');
+      setActiveTab('visits');
+      setMobileScreen('list');
+      return;
+    }
 
     if (nextDetailMode) {
       setDetailViewMode(nextDetailMode);
@@ -936,6 +973,11 @@ export default function DealerWorkspace() {
   const startAction = (
     action:
       | 'shop'
+      | 'new-dealer'
+      | 'visit'
+      | 'visits'
+      | 'visits-pending'
+      | 'visits-completed'
       | 'verification'
       | 'order'
       | 'outcome'
@@ -949,6 +991,27 @@ export default function DealerWorkspace() {
 
     if (action === 'dealers') {
       setActiveTab('dealers');
+      setMobileScreen('list');
+      return;
+    }
+    if (action === 'new-dealer') {
+      setDealerForm(createBlankDealer());
+      setEditingDealerId(null);
+      setDealerErrors({});
+      setDetailViewMode(null);
+      setActiveForm('dealer');
+      setMobileScreen('form');
+      return;
+    }
+    if (action === 'visits' || action === 'visits-pending') {
+      setVisitFilter('pending');
+      setActiveTab('visits');
+      setMobileScreen('list');
+      return;
+    }
+    if (action === 'visits-completed') {
+      setVisitFilter('completed');
+      setActiveTab('visits');
       setMobileScreen('list');
       return;
     }
@@ -977,12 +1040,12 @@ export default function DealerWorkspace() {
 
     setDetailViewMode(null);
     setCallErrors({});
-    if (action === 'shop') {
-      setCallForm(createBlankCallLog());
+    if (action === 'shop' || action === 'visit') {
+      setCallForm(createBlankCallLog(action === 'visit' ? 'planned' : 'completed'));
       setCallStateCode('');
       setEditingCallId(null);
       setActiveForm('call');
-      setHubTheme('shop');
+      setHubTheme('visit');
     } else if (action === 'verification') {
       setActiveForm('verification');
       setHubTheme('verification');
@@ -1005,9 +1068,32 @@ export default function DealerWorkspace() {
     setMobileScreen('form');
   };
 
-  const handleQuickLogCall = (dealer: DealerRecord) => {
+  const handleAddNewDealer = () => {
+    setDealerForm(createBlankDealer());
+    setEditingDealerId(null);
+    setDealerErrors({});
+    setDetailViewMode(null);
+    setActiveForm('dealer');
+    setMobileScreen('form');
+  };
+
+  const handleAddNewVisit = (status: 'planned' | 'completed' = 'planned') => {
+    setCallForm(createBlankCallLog(status));
+    setCallStateCode('');
+    setEditingCallId(null);
+    setCallErrors({});
+    setDetailViewMode(null);
+    setActiveForm('call');
+    setHubTheme('visit');
+    setMobileScreen('form');
+  };
+
+  const handleQuickLogCall = (
+    dealer: DealerRecord,
+    status: 'planned' | 'completed' = 'completed'
+  ) => {
     setCallForm({
-      ...createBlankCallLog(),
+      ...createBlankCallLog(status),
       shopName: dealer.shopName,
       salesmanName: dealer.salesmanName,
       cityDistrict: dealer.cityDistrict,
@@ -1020,8 +1106,34 @@ export default function DealerWorkspace() {
     setCallErrors({});
     setDetailViewMode(null);
     setActiveForm('call');
-    setHubTheme('shop');
+    setHubTheme('visit');
     setMobileScreen('form');
+  };
+
+  const handleMarkVisitCompleted = (call: CallLogRecord) => {
+    const completedCall: CallLogRecord = {
+      ...call,
+      visitStatus: 'completed',
+      visitDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 10),
+    };
+    setCallLogs((prev) =>
+      prev.map((c) => (c.id === call.id ? completedCall : c))
+    );
+    if (sheetUrl.trim()) {
+      void postToGoogleSheet(sheetUrl.trim(), {
+        action: 'upsertCall',
+        record: completedCall,
+      }).catch(() => {});
+    }
+    setCallForm(completedCall);
+    setCallStateCode(completedCall.stateCode || '');
+    setEditingCallId(completedCall.id);
+    setDetailViewMode('visit');
+    setActiveForm('call');
+    setVisitFilter('completed');
+    showToast(`Marked ${call.shopName} as Visited!`);
   };
 
   const handleSelectCallLog = (call: CallLogRecord) => {
@@ -1127,8 +1239,16 @@ export default function DealerWorkspace() {
     : activeForm === 'outcome'
     ? 'Visit Outcome & Follow-up'
     : activeForm === 'dealer'
-    ? 'Dealer Master Form'
-    : 'Shop & Visit Details';
+    ? editingDealerId
+      ? 'Edit Shop / Dealer'
+      : 'New Shop / Dealer'
+    : callForm.visitStatus === 'planned'
+    ? editingCallId
+      ? 'Edit Planned Visit'
+      : 'Plan New Visit'
+    : editingCallId
+    ? 'Edit Visit Details'
+    : 'New Visit Details';
 
   const currentModalValue =
     activeModal === 'shop'
@@ -1148,6 +1268,57 @@ export default function DealerWorkspace() {
       c.callOutcome === 'Follow-Up Needed' ||
       c.callOutcome === 'Hot Lead / Quote Sent'
   );
+
+  const handleLogout = () => {
+    logoutLocal();
+    setAuthUserOverride(null);
+    setDrawerOpen(false);
+    setActiveTab('home');
+    setMobileScreen('list');
+    showToast('Logged out successfully.');
+  };
+
+  if (!isHydrated) {
+    return (
+      <div className="min-h-dvh w-full bg-[#EEF3FA] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E88F5] to-[#064CC9] text-white flex items-center justify-center shadow-md">
+            <Store className="w-7 h-7" />
+          </div>
+          <p className="text-[15px] font-bold text-[#0A2E6E]">Field Sales</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeAuthUser) {
+    return (
+      <>
+        <AuthScreen
+          initialMode={hasLocalAccounts() ? 'login' : 'signup'}
+          onAuthenticated={(user) => {
+            setAuthUserOverride(user);
+            showToast(`Welcome, ${user.name}!`);
+          }}
+        />
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              transition={{ duration: 0.18 }}
+              role="status"
+              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] bg-[#0A2E6E] text-white text-[13px] font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 whitespace-nowrap max-w-[90vw] truncate"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0" />
+              <span className="truncate">{toast}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
 
   return (
     <div className="min-h-dvh lg:min-h-screen bg-white lg:bg-[#EEF3FA]">
@@ -1176,7 +1347,9 @@ export default function DealerWorkspace() {
               </div>
               <h1 className="text-[18px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
                 {activeTab === 'dealers'
-                  ? 'Dealer List'
+                  ? 'Shop / Dealers'
+                  : activeTab === 'visits'
+                  ? 'Visits'
                   : activeTab === 'reports'
                   ? 'Reports'
                   : activeTab === 'profile'
@@ -1186,7 +1359,7 @@ export default function DealerWorkspace() {
             </div>
 
             <div className="flex items-center gap-0.5 shrink-0">
-              {activeTab === 'dealers' && (
+              {(activeTab === 'dealers' || activeTab === 'visits') && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1215,18 +1388,35 @@ export default function DealerWorkspace() {
                   <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-white" />
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                aria-label="Profile"
+                className={`w-9 h-9 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                  activeTab === 'profile'
+                    ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                    : 'text-[#0A2E6E] hover:bg-[#EAF2FF]'
+                }`}
+              >
+                <UserIcon className="w-5 h-5 stroke-[2.1]" />
+              </button>
             </div>
           </header>
 
-          {/* Expandable Dealer Search */}
-          {activeTab === 'dealers' && showListSearch && (
+          {/* Expandable Search for Shop and Visit tabs */}
+          {(activeTab === 'dealers' || activeTab === 'visits') && showListSearch && (
             <div className="px-4 py-2.5 bg-white border-b border-[#E6ECF5] shrink-0">
               <div className="relative">
                 <input
                   type="text"
                   value={listSearchQuery}
                   onChange={(e) => setListSearchQuery(e.target.value)}
-                  placeholder="Search dealer, contact, city, GSTIN..."
+                  placeholder={
+                    activeTab === 'visits'
+                      ? 'Search visit, shop, salesman, city, route...'
+                      : 'Search shop, contact, city, GSTIN...'
+                  }
                   autoFocus
                   className="w-full h-10 pl-3.5 pr-9 rounded-xl bg-[#F5F8FD] border border-[#CED9EA] text-[14px] text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
                 />
@@ -1316,7 +1506,32 @@ export default function DealerWorkspace() {
               callLogs={callLogs}
               expenses={expenses}
               onSelectDealer={handleSelectDealer}
+              onAddNewDealer={handleAddNewDealer}
               onQuickLogCall={handleQuickLogCall}
+              onAddNewVisit={handleAddNewVisit}
+              onMarkVisitCompleted={handleMarkVisitCompleted}
+              onSelectCallLog={handleSelectCallLog}
+              onSelectExpense={handleSelectExpense}
+              onDeleteCallLog={handleDeleteCallLog}
+              onDeleteExpense={handleDeleteExpense}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'visits' && (
+            <AppListViews
+              section="visits"
+              searchQuery={listSearchQuery}
+              dealers={dealers}
+              callLogs={callLogs}
+              expenses={expenses}
+              visitFilter={visitFilter}
+              onVisitFilterChange={setVisitFilter}
+              onSelectDealer={handleSelectDealer}
+              onAddNewDealer={handleAddNewDealer}
+              onQuickLogCall={handleQuickLogCall}
+              onAddNewVisit={handleAddNewVisit}
+              onMarkVisitCompleted={handleMarkVisitCompleted}
               onSelectCallLog={handleSelectCallLog}
               onSelectExpense={handleSelectExpense}
               onDeleteCallLog={handleDeleteCallLog}
@@ -1343,6 +1558,8 @@ export default function DealerWorkspace() {
               dealersCount={dealers.length}
               visitsCount={callLogs.length}
               expensesCount={expenses.length}
+              userName={activeAuthUser.name}
+              userMobile={activeAuthUser.mobile}
               googleUserEmail={googleUser?.email}
               sheetConnectedName={selectedSpreadsheetName || (sheetUrl ? 'Apps Script Sheet' : '')}
               isOnline={isOnline}
@@ -1350,6 +1567,7 @@ export default function DealerWorkspace() {
               onSyncNow={handleSync}
               onOpenSheetModal={() => setSheetModalOpen(true)}
               onOpenExpense={() => startAction('expense')}
+              onLogout={handleLogout}
               onOpenDealerForm={() => {
                 setDealerForm(createBlankDealer());
                 setEditingDealerId(null);
@@ -1374,7 +1592,7 @@ export default function DealerWorkspace() {
             <NavTabButton
               active={activeTab === 'dealers'}
               icon={Store}
-              label="Dealer List"
+              label="Shop"
               onClick={() => setActiveTab('dealers')}
             />
 
@@ -1391,16 +1609,16 @@ export default function DealerWorkspace() {
             </div>
 
             <NavTabButton
+              active={activeTab === 'visits'}
+              icon={MapPin}
+              label="Visit"
+              onClick={() => setActiveTab('visits')}
+            />
+            <NavTabButton
               active={activeTab === 'reports'}
               icon={BarChart3}
               label="Reports"
               onClick={() => setActiveTab('reports')}
-            />
-            <NavTabButton
-              active={activeTab === 'profile'}
-              icon={UserIcon}
-              label="Profile"
-              onClick={() => setActiveTab('profile')}
             />
           </nav>
 
@@ -1428,7 +1646,7 @@ export default function DealerWorkspace() {
                   </h3>
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     {[
-                      { id: 'shop' as const, label: 'Shop & Visit', icon: Store },
+                      { id: 'visit' as const, label: 'Plan New Visit', icon: MapPin },
                       { id: 'verification' as const, label: 'Visit Verification', icon: Camera },
                       { id: 'order' as const, label: 'Order & Payment', icon: ShoppingCart },
                       { id: 'outcome' as const, label: 'Visit Outcome', icon: Calendar },
@@ -1455,19 +1673,15 @@ export default function DealerWorkspace() {
                       type="button"
                       onClick={() => {
                         setQuickSheetOpen(false);
-                        setDealerForm(createBlankDealer());
-                        setEditingDealerId(null);
-                        setActiveForm('dealer');
-                        setDetailViewMode(null);
-                        setMobileScreen('form');
+                        handleAddNewDealer();
                       }}
                       className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
                     >
                       <div className="w-9 h-9 rounded-xl bg-[#0B357A] text-white flex items-center justify-center shrink-0">
-                        <Plus className="w-4 h-4" />
+                        <Store className="w-4 h-4" />
                       </div>
                       <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
-                        New Dealer
+                        New Shop / Dealer
                       </span>
                     </button>
                   </div>
@@ -1513,13 +1727,16 @@ export default function DealerWorkspace() {
                   <div className="p-3 space-y-1 flex-1 overflow-y-auto">
                     {[
                       { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
-                      { label: 'Dealer List', icon: Store, onClick: () => startAction('dealers') },
-                      { label: 'Shop & Visit Details', icon: Store, onClick: () => startAction('shop') },
+                      { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
+                      { label: 'Visits (To Visit / Done)', icon: MapPin, onClick: () => startAction('visits') },
+                      { label: 'Add New Visit', icon: Plus, onClick: () => startAction('visit') },
+                      { label: 'Add New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
                       { label: 'Visit Verification', icon: Camera, onClick: () => startAction('verification') },
                       { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startAction('order') },
                       { label: 'Visit Outcome & Follow-up', icon: Calendar, onClick: () => startAction('outcome') },
                       { label: 'Expense & Tour Report', icon: IndianRupee, onClick: () => startAction('expense') },
                       { label: 'Reports & Summary', icon: BarChart3, onClick: () => startAction('reports') },
+                      { label: 'Profile & Sync', icon: UserIcon, onClick: () => { setActiveTab('profile'); setDrawerOpen(false); } },
                     ].map((item) => {
                       const Icon = item.icon;
                       return (
@@ -1554,6 +1771,15 @@ export default function DealerWorkspace() {
                           ? 'On'
                           : 'Setup'}
                       </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                    >
+                      <LogOut className="w-4.5 h-4.5 shrink-0" />
+                      <span>Logout</span>
                     </button>
                   </div>
                 </motion.aside>
@@ -1640,12 +1866,12 @@ export default function DealerWorkspace() {
           <div className="hidden lg:flex items-center gap-1.5 px-4 py-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0">
             {(
               [
-                { id: 'call', label: 'Shop & Visit' },
+                { id: 'dealer', label: 'Shop / Dealer' },
+                { id: 'call', label: 'New Visit' },
                 { id: 'verification', label: 'Verification' },
                 { id: 'order', label: 'Order & Payment' },
                 { id: 'outcome', label: 'Outcome' },
                 { id: 'expense', label: 'Expense Report' },
-                { id: 'dealer', label: 'Dealer Form' },
               ] as const
             ).map((tab) => {
               const active = !detailViewMode && activeForm === tab.id;
@@ -1767,7 +1993,9 @@ export default function DealerWorkspace() {
       <SelectionModal
         isOpen={activeModal === 'shop'}
         title="Shop Name"
-        options={shops}
+        options={Array.from(
+          new Set([...dealers.map((d) => d.shopName).filter(Boolean), ...shops])
+        )}
         value={currentModalValue}
         searchable
         allowCustomAdd
