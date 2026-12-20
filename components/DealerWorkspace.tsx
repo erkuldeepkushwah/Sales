@@ -6,6 +6,7 @@ import {
   BarChart3,
   Bell,
   Calendar,
+  ChevronDown,
   Camera,
   Car,
   CheckCircle2,
@@ -349,6 +350,8 @@ export default function DealerWorkspace() {
   >(null);
   const [expenseStep, setExpenseStep] = useState<1 | 2 | 3 | 4>(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState<Record<string, boolean>>({ main: true, reports: false, data: false, settings: false });
+  const toggleAdminMenu = (group: string) => setAdminMenuOpen(prev => ({ ...prev, [group]: !prev[group] }));
   const [quickSheetOpen, setQuickSheetOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [showListSearch, setShowListSearch] = useState(false);
@@ -1985,9 +1988,8 @@ export default function DealerWorkspace() {
                     <div className="p-3 space-y-4 flex-1 overflow-y-auto fs-scroll">
                       {/* MAIN MENU */}
                       <div className="space-y-0.5">
-                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
-                          Main Menu
-                        </p>
+                        <button type="button" aria-expanded={Boolean(adminMenuOpen.main)} onClick={() => toggleAdminMenu('main')} className="w-full px-3 py-2 rounded-xl flex items-center justify-between text-[12px] font-bold uppercase tracking-wide text-[#52698E] hover:bg-[#F5F8FD] cursor-pointer"><span>Main Menu</span><ChevronDown className={`w-4 h-4 transition-transform ${adminMenuOpen.main ? 'rotate-180' : ''}`} /></button>
+                        {adminMenuOpen.main && (<>
                         {[
                           { label: 'Admin Dashboard', icon: Home, section: 'dashboard' as AdminSection },
                           { label: 'Manage Users', icon: Users, section: 'users' as AdminSection },
@@ -2015,13 +2017,13 @@ export default function DealerWorkspace() {
                             </button>
                           );
                         })}
+                      </>)}
                       </div>
 
                       {/* REPORTS */}
                       <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5]">
-                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
-                          Reports
-                        </p>
+                        <button type="button" aria-expanded={Boolean(adminMenuOpen.reports)} onClick={() => toggleAdminMenu('reports')} className="w-full px-3 py-2 rounded-xl flex items-center justify-between text-[12px] font-bold uppercase tracking-wide text-[#52698E] hover:bg-[#F5F8FD] cursor-pointer"><span>Reports</span><ChevronDown className={`w-4 h-4 transition-transform ${adminMenuOpen.reports ? 'rotate-180' : ''}`} /></button>
+                        {adminMenuOpen.reports && (<>
                         {[
                           { label: 'Sales Overview', icon: BarChart3, section: 'sales-overview' as AdminSection },
                           { label: 'State-wise Performance', icon: MapIcon, section: 'state-performance' as AdminSection },
@@ -2053,13 +2055,13 @@ export default function DealerWorkspace() {
                             </button>
                           );
                         })}
+                      </>)}
                       </div>
 
                       {/* DATA MANAGEMENT */}
                       <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5]">
-                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
-                          Data Management
-                        </p>
+                        <button type="button" aria-expanded={Boolean(adminMenuOpen.data)} onClick={() => toggleAdminMenu('data')} className="w-full px-3 py-2 rounded-xl flex items-center justify-between text-[12px] font-bold uppercase tracking-wide text-[#52698E] hover:bg-[#F5F8FD] cursor-pointer"><span>Data Management</span><ChevronDown className={`w-4 h-4 transition-transform ${adminMenuOpen.data ? 'rotate-180' : ''}`} /></button>
+                        {adminMenuOpen.data && (<>
                         <button
                           type="button"
                           onClick={() => navigateAdmin('download-reports')}
@@ -2099,13 +2101,13 @@ export default function DealerWorkspace() {
                           <RefreshCw className={`w-4.5 h-4.5 text-[#0B6EF3] shrink-0 ${syncing ? 'animate-spin' : ''}`} />
                           <span>Sync Records</span>
                         </button>
+                      </>)}
                       </div>
 
                       {/* SETTINGS */}
                       <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5] pb-4">
-                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
-                          Settings
-                        </p>
+                        <button type="button" aria-expanded={Boolean(adminMenuOpen.settings)} onClick={() => toggleAdminMenu('settings')} className="w-full px-3 py-2 rounded-xl flex items-center justify-between text-[12px] font-bold uppercase tracking-wide text-[#52698E] hover:bg-[#F5F8FD] cursor-pointer"><span>Settings</span><ChevronDown className={`w-4 h-4 transition-transform ${adminMenuOpen.settings ? 'rotate-180' : ''}`} /></button>
+                        {adminMenuOpen.settings && (<>
                         <button
                           type="button"
                           onClick={() => navigateAdmin('profile')}
@@ -2156,6 +2158,7 @@ export default function DealerWorkspace() {
                           <LogOut className="w-4.5 h-4.5 shrink-0" />
                           <span>Logout</span>
                         </button>
+                      </>)}
                       </div>
                     </div>
                   ) : (
