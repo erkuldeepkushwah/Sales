@@ -50,10 +50,20 @@ function report(kind: PdfKind, { dealers, callLogs, expenses, targets = {} }: In
     case 'order-report': return { title: 'Order Report', entries: [row(['Orders', orders.length], ['Total value', money(orders.reduce((s,c) => s + number(c.orderValuePreGst), 0))]), ...orders.map(c => row(['Date', c.visitDate], ['Shop', c.shopName], ['Salesman', c.salesmanName], ['Items', c.itemsOrdered], ['Value', money(c.orderValuePreGst)], ['Dispatch', c.dispatchSent]))] };
     case 'collection-report': return { title: 'Collection Report', entries: [row(['Collected', money(paid.reduce((s,c) => s + number(c.paymentCollected), 0))], ['Pending', money(Math.max(0, orders.reduce((s,c) => s + number(c.orderValuePreGst), 0) - paid.reduce((s,c) => s + number(c.paymentCollected), 0)))]), ...paid.map(c => row(['Date', c.visitDate], ['Shop', c.shopName], ['Salesman', c.salesmanName], ['Amount', money(c.paymentCollected)], ['Mode', c.paymentMode]))] };
     case 'expenses':
-    case 'expense-report': return { title: kind === 'expenses' ? 'Expenses & Travel Report' : 'Expense Report', entries: [row(['Total expenses', money(expenses.reduce((s,e) => s + number(e.amount), 0))]), ...expenses.map(e => row(['Expense ID', e.expenseId], ['Date', e.expenseDate], ['Salesman', e.salesmanName], ['Category', e.category], ['Amount', money(e.amount)], ['Fuel', money(e.fuelExpense)], ['Hotel / food', money(e.hotelFoodExpense)], ['Route', e.tourRouteName], ['Distance KM', distance(e)], ['Remarks', e.remarks]))] };
+    case 'expense-report': return { title: kind === 'expenses' ? 'Expenses & Travel Report' : 'Expense Report', entries: [row(['Total expenses', money(expenses.reduce((s,e) => s + number(e.amount), 0))]), ...expenses.map(e => row(['Expense ID', e.expenseId], ['Date', e.expenseDate], ['Salesman', e.salesmanName], ['Category', e.category], ['Amount', money(e.amount)], ['Fuel', money(e.fuelExpense)], ['Hotel / food', money(e.hotelFoodExpense)], ['Route', e.tourRouteName], ['Distance KM', distance(e)], ['Remarks', readableRemarks(e.remarks)]))] };
     case 'travel-distance': return { title: 'Travel & Distance Report', entries: [row(['Total distance KM', expenses.reduce((s,e) => s + distance(e), 0)], ['Fuel expense', money(expenses.reduce((s,e) => s + number(e.fuelExpense), 0))]), ...expenses.filter(e => distance(e) || number(e.fuelExpense)).map(e => row(['Date', e.expenseDate], ['Salesman', e.salesmanName], ['Route', e.tourRouteName], ['Start KM', e.odoStartKm], ['End KM', e.odoEndKm], ['Distance KM', distance(e)], ['Fuel', money(e.fuelExpense)]))] };
     case 'followup-report': return { title: 'Follow-up Report', entries: callLogs.filter(c => c.callOutcome === 'Follow-Up Needed' || c.callOutcome === 'Hot Lead / Quote Sent' || Boolean(c.nextAction) || Boolean(c.followUpDate && c.followUpDate !== '1970-01-01')).map(c => row(['Visit', c.visitDate], ['Follow-up', c.followUpDate], ['Shop', c.shopName], ['Salesman', c.salesmanName], ['Outcome', c.callOutcome], ['Next action', c.nextAction], ['Notes', c.callNotes])) };
   }
+}
+
+function readableRemarks(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw.startsWith('{')) return raw || '-';
+  try {
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    const note = data.Remarks ?? data.remarks ?? data.Description ?? data.description ?? data.Note ?? data.note;
+    return note ? String(note) : '-';
+  } catch { return raw; }
 }
 
 function ascii(value: unknown): string {
@@ -88,7 +98,7 @@ function createPdf(title: string, entries: Row[]): Blob {
 
   function addPage(): string[] { const page: string[] = []; pages.push(page); return page; }
   const text = (page: string[], value: string, x: number, y: number, size = 8) => {
-    page.push(`BT /F1 ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEscape(ascii(value))}) Tj ET`);
+    page.push(`0.04 0.15 0.32 rg BT /F1 ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEscape(ascii(value))}) Tj ET`);
   };
   const fill = (page: string[], x: number, y: number, width: number, height: number, rgb: string) => {
     page.push(`${rgb} rg ${x.toFixed(1)} ${y.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)} re f`);
