@@ -1731,7 +1731,7 @@ export default function DealerWorkspace() {
           {isAdmin ? (
             <nav
               aria-label="Admin navigation"
-              className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-[1fr_1fr_auto_1fr_1fr_1fr] items-center z-20 px-0.5"
+              className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-[1fr_1fr_auto_1fr_1fr] items-center z-20 px-0.5"
             >
               <NavTabButton
                 active={activeTab === 'admin' && adminSection === 'dashboard'}
@@ -1765,13 +1765,6 @@ export default function DealerWorkspace() {
                 </button>
               </div>
 
-              <NavTabButton
-                active={activeTab === 'dealers'}
-                icon={Store}
-                label="Dealers"
-                compact
-                onClick={() => navigateAdmin('dealers')}
-              />
               <NavTabButton
                 active={
                   activeTab === 'admin' &&
