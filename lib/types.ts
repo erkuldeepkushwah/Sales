@@ -145,3 +145,25 @@ export type HomeHubTheme =
   | 'outcome'
   | 'expense';
 
+export type AdminSection =
+  | 'dashboard'
+  | 'users'
+  | 'salesmen'
+  | 'dealers'
+  | 'targets'
+  | 'reports-hub'
+  | 'sales-overview'
+  | 'state-performance'
+  | 'salesman-performance'
+  | 'daily-visit'
+  | 'new-dealer'
+  | 'live-demo'
+  | 'order-report'
+  | 'collection-report'
+  | 'expense-report'
+  | 'travel-distance'
+  | 'followup-report'
+  | 'download-reports'
+  | 'settings'
+  | 'profile';
+

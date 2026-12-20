@@ -48,7 +48,17 @@ export function toDirectoryUser(row: UserRow): SalesDirectoryUser {
 
 export async function authorize({ request, env }: PagesContext, register = false): Promise<SalesDirectoryUser | Response> {
   const origin = request.headers.get('Origin');
-  if (origin && origin !== new URL(request.url).origin) return json({ error: 'Forbidden' }, 403);
+  if (origin) {
+    const allowedOrigins = new Set([new URL(request.url).origin]);
+    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+    const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
+    if (forwardedHost) {
+      allowedOrigins.add(`${forwardedProto}://${forwardedHost}`);
+      allowedOrigins.add(`http://${forwardedHost}`);
+      allowedOrigins.add(`https://${forwardedHost}`);
+    }
+    if (!allowedOrigins.has(origin)) return json({ error: 'Forbidden' }, 403);
+  }
   const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token || token.length > 8192) return json({ error: 'Login required.' }, 401);
   try {

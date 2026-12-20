@@ -7,27 +7,40 @@ import {
   Bell,
   Calendar,
   Camera,
+  Car,
   CheckCircle2,
+  CreditCard,
+  Download,
   FileSpreadsheet,
   Home,
   IndianRupee,
   LogOut,
+  Map as MapIcon,
   MapPin,
   Menu,
   Pencil,
   Plus,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   ShoppingCart,
   Store,
+  Target,
   Trash2,
+  Trophy,
+  Tv,
   User as UserIcon,
+  UserCheck,
+  UserPlus,
+  Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ActiveFormKind,
+  AdminSection,
   BottomTabId,
   CallLogRecord,
   DealerRecord,
@@ -67,7 +80,8 @@ import AppListViews from './AppListViews';
 import GoogleSheetModal from './GoogleSheetModal';
 import ConfirmDialog from './ConfirmDialog';
 import AuthScreen from './AuthScreen';
-import AdminPanel from './AdminPanel';
+import AdminPanel, { ADMIN_SECTION_TITLES } from './AdminPanel';
+import type { SalesTargetMap } from './AdminReportsSuite';
 import {
   SalesAuthUser,
   authenticatedDataFetch,
@@ -320,6 +334,11 @@ export default function DealerWorkspace() {
 
   // Navigation states
   const [activeTab, setActiveTab] = useState<BottomTabId>('home');
+  const [adminSection, setAdminSection] = useState<AdminSection>('dashboard');
+  const [adminTargets, setAdminTargets] = useLocalStorageState<SalesTargetMap>(
+    'admin_sales_targets_v1',
+    {}
+  );
   const [hubTheme, setHubTheme] = useState<HomeHubTheme>('shop');
   const [visitFilter, setVisitFilter] = useState<'pending' | 'completed' | 'all'>('pending');
   const [reportsTab, setReportsTab] = useState<'visits' | 'expenses' | 'routes'>('visits');
@@ -360,8 +379,30 @@ export default function DealerWorkspace() {
           salesmanMobile: loggedInSalesmanMobile,
         };
   useEffect(() => {
-    if (activeAuthId && isAdmin) { setActiveTab('admin'); setMobileScreen('list'); }
+    if (activeAuthId && isAdmin) {
+      setActiveTab('admin');
+      setAdminSection('dashboard');
+      setMobileScreen('list');
+    }
   }, [activeAuthId, isAdmin]);
+
+  const navigateAdmin = useCallback((section: AdminSection) => {
+    setDrawerOpen(false);
+    setQuickSheetOpen(false);
+    setMobileScreen('list');
+    setShowListSearch(false);
+    setListSearchQuery('');
+    if (section === 'dealers') {
+      setAdminSection('dealers');
+      setActiveTab('dealers');
+    } else if (section === 'profile') {
+      setAdminSection('profile');
+      setActiveTab('profile');
+    } else {
+      setAdminSection(section);
+      setActiveTab('admin');
+    }
+  }, []);
 
   const isOnline = useSyncExternalStore(
     useCallback((cb: () => void) => {
@@ -1401,10 +1442,20 @@ export default function DealerWorkspace() {
 
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0B6EF3] to-[#0752D8] text-white flex items-center justify-center shadow-xs shrink-0">
-                <Store className="w-4.5 h-4.5" />
+                {isAdmin ? (
+                  <ShieldCheck className="w-4.5 h-4.5" />
+                ) : (
+                  <Store className="w-4.5 h-4.5" />
+                )}
               </div>
-              <h1 className="text-[18px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
-                {activeTab === 'dealers'
+              <h1 className="text-[17px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
+                {isAdmin
+                  ? activeTab === 'dealers'
+                    ? 'Dealer Management'
+                    : activeTab === 'profile'
+                    ? 'My Profile'
+                    : ADMIN_SECTION_TITLES[adminSection]
+                  : activeTab === 'dealers'
                   ? 'Shop / Dealers'
                   : activeTab === 'visits'
                   ? 'Visits'
@@ -1548,12 +1599,39 @@ export default function DealerWorkspace() {
 
           {/* Main Tab Content */}
           {activeTab === 'admin' && isAdmin && (
-            <AdminPanel dealers={dealers.length} visits={callLogs.length} expenses={expenses.length}
-              onDealers={() => setActiveTab('dealers')} onVisits={() => { setVisitFilter('all'); setActiveTab('visits'); }}
-              onExpenses={() => { setReportsTab('expenses'); setActiveTab('reports'); }}
-              onReports={() => { setReportsTab('visits'); setActiveTab('reports'); }} />
+            <AdminPanel
+              section={adminSection}
+              onChangeSection={navigateAdmin}
+              dealers={dealers}
+              callLogs={callLogs}
+              expenses={expenses}
+              salesmen={salesmen}
+              targets={adminTargets}
+              onSaveTargets={setAdminTargets}
+              onAddSalesman={(name) =>
+                setSalesmen((prev) =>
+                  prev.some((s) => s.toLowerCase() === name.toLowerCase())
+                    ? prev
+                    : [name, ...prev]
+                )
+              }
+              onSelectDealer={handleSelectDealer}
+              onSelectCall={handleSelectCallLog}
+              onSelectExpense={handleSelectExpense}
+              onDeleteCall={handleDeleteCallLog}
+              onDeleteExpense={handleDeleteExpense}
+              sheetConnectedName={
+                selectedSpreadsheetName || (sheetUrl ? 'Apps Script Sheet' : '')
+              }
+              isOnline={isOnline}
+              syncing={syncing}
+              onSyncNow={handleSync}
+              onOpenSheetModal={() => setSheetModalOpen(true)}
+              onOpenNotifications={() => setNotifOpen(true)}
+              onNotify={showToast}
+            />
           )}
-          {activeTab === 'home' && (
+          {activeTab === 'home' && !isAdmin && (
             <FieldSalesHome
               hubTheme={hubTheme}
               onChangeHubTheme={setHubTheme}
@@ -1646,49 +1724,117 @@ export default function DealerWorkspace() {
             />
           )}
 
-          {/* Bottom 5-Slot Navigation Bar with Center Floating + Button */}
-          <nav
-            aria-label="Primary navigation"
-            className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-5 items-center z-20 px-1"
-          >
-            <NavTabButton
-              active={activeTab === 'home'}
-              icon={Home}
-              label="Home"
-              onClick={() => setActiveTab('home')}
-            />
-            <NavTabButton
-              active={activeTab === 'dealers'}
-              icon={Store}
-              label="Shop"
-              onClick={() => setActiveTab('dealers')}
-            />
+          {/* Bottom Navigation Bar */}
+          {isAdmin ? (
+            <nav
+              aria-label="Admin navigation"
+              className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-[1fr_1fr_auto_1fr_1fr_1fr] items-center z-20 px-0.5"
+            >
+              <NavTabButton
+                active={activeTab === 'admin' && adminSection === 'dashboard'}
+                icon={Home}
+                label="Home"
+                compact
+                onClick={() => navigateAdmin('dashboard')}
+              />
+              <NavTabButton
+                active={
+                  activeTab === 'admin' &&
+                  (adminSection === 'users' ||
+                    adminSection === 'salesmen' ||
+                    adminSection === 'targets')
+                }
+                icon={Users}
+                label="Team"
+                compact
+                onClick={() => navigateAdmin('users')}
+              />
 
-            {/* Elevated Center + FAB */}
-            <div className="flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => setQuickSheetOpen(true)}
-                aria-label="Create new entry"
-                className="-mt-7 w-[54px] h-[54px] rounded-full bg-gradient-to-b from-[#1E88F5] to-[#0B6EF3] hover:from-[#1578E8] hover:to-[#0758D4] active:scale-95 text-white flex items-center justify-center fs-fab-shadow ring-4 ring-white cursor-pointer transition-transform"
-              >
-                <Plus className="w-7 h-7 stroke-[2.6]" />
-              </button>
-            </div>
+              {/* Elevated Center + Quick Action FAB */}
+              <div className="flex items-center justify-center px-1">
+                <button
+                  type="button"
+                  onClick={() => setQuickSheetOpen(true)}
+                  aria-label="Quick action"
+                  className="-mt-6 w-[48px] h-[48px] rounded-full bg-gradient-to-b from-[#1E88F5] to-[#0B6EF3] hover:from-[#1578E8] hover:to-[#0758D4] active:scale-95 text-white flex items-center justify-center fs-fab-shadow ring-4 ring-white cursor-pointer transition-transform"
+                >
+                  <Plus className="w-6 h-6 stroke-[2.6]" />
+                </button>
+              </div>
 
-            <NavTabButton
-              active={activeTab === 'visits'}
-              icon={MapPin}
-              label="Visit"
-              onClick={() => setActiveTab('visits')}
-            />
-            <NavTabButton
-              active={activeTab === 'reports'}
-              icon={BarChart3}
-              label="Reports"
-              onClick={() => setActiveTab('reports')}
-            />
-          </nav>
+              <NavTabButton
+                active={activeTab === 'dealers'}
+                icon={Store}
+                label="Dealers"
+                compact
+                onClick={() => navigateAdmin('dealers')}
+              />
+              <NavTabButton
+                active={
+                  activeTab === 'admin' &&
+                  adminSection !== 'dashboard' &&
+                  adminSection !== 'users' &&
+                  adminSection !== 'salesmen' &&
+                  adminSection !== 'targets' &&
+                  adminSection !== 'settings'
+                }
+                icon={BarChart3}
+                label="Reports"
+                compact
+                onClick={() => navigateAdmin('reports-hub')}
+              />
+              <NavTabButton
+                active={activeTab === 'profile'}
+                icon={UserIcon}
+                label="Profile"
+                compact
+                onClick={() => navigateAdmin('profile')}
+              />
+            </nav>
+          ) : (
+            <nav
+              aria-label="Primary navigation"
+              className="absolute bottom-0 left-0 right-0 h-[68px] pb-safe bg-white border-t border-[#E6ECF5] fs-nav-shadow grid grid-cols-5 items-center z-20 px-1"
+            >
+              <NavTabButton
+                active={activeTab === 'home'}
+                icon={Home}
+                label="Home"
+                onClick={() => setActiveTab('home')}
+              />
+              <NavTabButton
+                active={activeTab === 'dealers'}
+                icon={Store}
+                label="Shop"
+                onClick={() => setActiveTab('dealers')}
+              />
+
+              {/* Elevated Center + FAB */}
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setQuickSheetOpen(true)}
+                  aria-label="Create new entry"
+                  className="-mt-7 w-[54px] h-[54px] rounded-full bg-gradient-to-b from-[#1E88F5] to-[#0B6EF3] hover:from-[#1578E8] hover:to-[#0758D4] active:scale-95 text-white flex items-center justify-center fs-fab-shadow ring-4 ring-white cursor-pointer transition-transform"
+                >
+                  <Plus className="w-7 h-7 stroke-[2.6]" />
+                </button>
+              </div>
+
+              <NavTabButton
+                active={activeTab === 'visits'}
+                icon={MapPin}
+                label="Visit"
+                onClick={() => setActiveTab('visits')}
+              />
+              <NavTabButton
+                active={activeTab === 'reports'}
+                icon={BarChart3}
+                label="Reports"
+                onClick={() => setActiveTab('reports')}
+              />
+            </nav>
+          )}
 
           {/* Center + Quick Action Bottom Sheet */}
           <AnimatePresence>
@@ -1710,49 +1856,79 @@ export default function DealerWorkspace() {
                 >
                   <div className="w-10 h-1 rounded-full bg-[#CBD8EC] mx-auto mb-1" />
                   <h3 className="text-[16px] font-bold text-[#0A2E6E] text-center">
-                    Quick Create
+                    {isAdmin ? 'Admin Quick Action' : 'Quick Create'}
                   </h3>
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    {[
-                      { id: 'visit' as const, label: 'Plan New Visit', icon: MapPin },
-                      { id: 'verification' as const, label: 'Visit Verification', icon: Camera },
-                      { id: 'order' as const, label: 'Order & Payment', icon: ShoppingCart },
-                      { id: 'outcome' as const, label: 'Visit Outcome', icon: Calendar },
-                      { id: 'expense' as const, label: 'Add Expense', icon: IndianRupee },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => startAction(item.id)}
-                          className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
-                        >
-                          <div className="w-9 h-9 rounded-xl bg-[#0B6EF3] text-white flex items-center justify-center shrink-0">
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
-                            {item.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickSheetOpen(false);
-                        handleAddNewDealer();
-                      }}
-                      className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
-                    >
-                      <div className="w-9 h-9 rounded-xl bg-[#0B357A] text-white flex items-center justify-center shrink-0">
-                        <Store className="w-4 h-4" />
-                      </div>
-                      <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
-                        New Shop / Dealer
-                      </span>
-                    </button>
-                  </div>
+                  {isAdmin ? (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      {[
+                        { label: 'Manage Sales', icon: UserCheck, onClick: () => navigateAdmin('salesmen') },
+                        { label: 'Dealer Report', icon: Store, onClick: () => navigateAdmin('new-dealer') },
+                        { label: 'Visit Report', icon: MapPin, onClick: () => navigateAdmin('daily-visit') },
+                        { label: 'Expense Report', icon: IndianRupee, onClick: () => navigateAdmin('expense-report') },
+                        { label: 'Order Report', icon: ShoppingCart, onClick: () => navigateAdmin('order-report') },
+                        { label: 'Download CSV', icon: Download, onClick: () => navigateAdmin('download-reports') },
+                      ].map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            onClick={item.onClick}
+                            className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-[#0B6EF3] text-white flex items-center justify-center shrink-0">
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      {[
+                        { id: 'visit' as const, label: 'Plan New Visit', icon: MapPin },
+                        { id: 'verification' as const, label: 'Visit Verification', icon: Camera },
+                        { id: 'order' as const, label: 'Order & Payment', icon: ShoppingCart },
+                        { id: 'outcome' as const, label: 'Visit Outcome', icon: Calendar },
+                        { id: 'expense' as const, label: 'Add Expense', icon: IndianRupee },
+                      ].map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => startAction(item.id)}
+                            className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-[#0B6EF3] text-white flex items-center justify-center shrink-0">
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickSheetOpen(false);
+                          handleAddNewDealer();
+                        }}
+                        className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                      >
+                        <div className="w-9 h-9 rounded-xl bg-[#0B357A] text-white flex items-center justify-center shrink-0">
+                          <Store className="w-4 h-4" />
+                        </div>
+                        <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
+                          New Shop / Dealer
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               </motion.div>
             )}
@@ -1775,12 +1951,25 @@ export default function DealerWorkspace() {
                   exit={{ x: '-100%' }}
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[272px] h-full bg-white shadow-2xl flex flex-col"
+                  className="w-[286px] h-full bg-white shadow-2xl flex flex-col"
                 >
-                  <div className="px-5 py-4 bg-gradient-to-r from-[#064CC9] to-[#1E88F5] text-white flex items-center justify-between">
+                  <div className="px-5 py-4 bg-gradient-to-r from-[#064CC9] to-[#1E88F5] text-white flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-2.5">
-                      <Store className="w-6 h-6" />
-                      <span className="text-[17px] font-bold">Field Sales</span>
+                      {isAdmin ? (
+                        <ShieldCheck className="w-6 h-6" />
+                      ) : (
+                        <Store className="w-6 h-6" />
+                      )}
+                      <div>
+                        <span className="block text-[16.5px] font-extrabold leading-tight">
+                          {isAdmin ? 'Admin Panel' : 'Field Sales'}
+                        </span>
+                        {isAdmin && (
+                          <span className="block text-[11px] text-white/80 font-medium">
+                            {activeAuthUser.name}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1792,65 +1981,243 @@ export default function DealerWorkspace() {
                     </button>
                   </div>
 
-                  <div className="p-3 space-y-1 flex-1 overflow-y-auto">
-                    {[
-                      ...(isAdmin ? [{ label: 'Admin Dashboard & Users', icon: ShieldCheck, onClick: () => { setActiveTab('admin'); setDrawerOpen(false); } }] : []),
-                      { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
-                      { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
-                      { label: 'Visits (To Visit / Done)', icon: MapPin, onClick: () => startAction('visits') },
-                      { label: 'Add New Visit', icon: Plus, onClick: () => startAction('visit') },
-                      { label: 'Add New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
-                      { label: 'Visit Verification', icon: Camera, onClick: () => startAction('verification') },
-                      { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startAction('order') },
-                      { label: 'Visit Outcome & Follow-up', icon: Calendar, onClick: () => startAction('outcome') },
-                      { label: 'Expense & Tour Report', icon: IndianRupee, onClick: () => startAction('expense') },
-                      { label: 'Reports & Summary', icon: BarChart3, onClick: () => startAction('reports') },
-                      { label: 'Profile & Sync', icon: UserIcon, onClick: () => { setActiveTab('profile'); setDrawerOpen(false); } },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
+                  {isAdmin ? (
+                    <div className="p-3 space-y-4 flex-1 overflow-y-auto fs-scroll">
+                      {/* MAIN MENU */}
+                      <div className="space-y-0.5">
+                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
+                          Main Menu
+                        </p>
+                        {[
+                          { label: 'Admin Dashboard', icon: Home, section: 'dashboard' as AdminSection },
+                          { label: 'Manage Users', icon: Users, section: 'users' as AdminSection },
+                          { label: 'Salesman Management', icon: UserCheck, section: 'salesmen' as AdminSection },
+                          { label: 'Dealer Management', icon: Store, section: 'dealers' as AdminSection },
+                          { label: 'Target Management', icon: Target, section: 'targets' as AdminSection },
+                        ].map((item) => {
+                          const Icon = item.icon;
+                          const active =
+                            (item.section === 'dealers' && activeTab === 'dealers') ||
+                            (activeTab === 'admin' && adminSection === item.section);
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => navigateAdmin(item.section)}
+                              className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                                  : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                              }`}
+                            >
+                              <Icon className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                              <span>{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* REPORTS */}
+                      <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5]">
+                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
+                          Reports
+                        </p>
+                        {[
+                          { label: 'Sales Overview', icon: BarChart3, section: 'sales-overview' as AdminSection },
+                          { label: 'State-wise Performance', icon: MapIcon, section: 'state-performance' as AdminSection },
+                          { label: 'Salesman Performance', icon: Trophy, section: 'salesman-performance' as AdminSection },
+                          { label: 'Daily Visit Report', icon: MapPin, section: 'daily-visit' as AdminSection },
+                          { label: 'New Dealer Report', icon: UserPlus, section: 'new-dealer' as AdminSection },
+                          { label: 'Live Demo Report', icon: Tv, section: 'live-demo' as AdminSection },
+                          { label: 'Order Report', icon: ShoppingCart, section: 'order-report' as AdminSection },
+                          { label: 'Collection Report', icon: Wallet, section: 'collection-report' as AdminSection },
+                          { label: 'Expense Report', icon: CreditCard, section: 'expense-report' as AdminSection },
+                          { label: 'Travel & Distance Report', icon: Car, section: 'travel-distance' as AdminSection },
+                          { label: 'Follow-up Report', icon: Calendar, section: 'followup-report' as AdminSection },
+                        ].map((item) => {
+                          const Icon = item.icon;
+                          const active = activeTab === 'admin' && adminSection === item.section;
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => navigateAdmin(item.section)}
+                              className={`w-full px-3 py-2 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                                  : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 text-[#0B6EF3] shrink-0" />
+                              <span className="truncate">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* DATA MANAGEMENT */}
+                      <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5]">
+                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
+                          Data Management
+                        </p>
                         <button
-                          key={item.label}
                           type="button"
-                          onClick={item.onClick}
-                          className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer"
+                          onClick={() => navigateAdmin('download-reports')}
+                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold cursor-pointer ${
+                            activeTab === 'admin' && adminSection === 'download-reports'
+                              ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                              : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                          }`}
                         >
-                          <Icon className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
-                          <span>{item.label}</span>
+                          <Download className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                          <span>Download Reports</span>
                         </button>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            setSheetModalOpen(true);
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-[13.5px] font-semibold text-[#0A2E6E] hover:bg-[#F5F8FD] cursor-pointer"
+                        >
+                          <span className="flex items-center gap-3">
+                            <FileSpreadsheet className="w-4.5 h-4.5 text-[#15803D]" />
+                            <span>Google Sheet Sync</span>
+                          </span>
+                          <span className="text-[11px] font-bold text-[#15803D]">
+                            {(googleToken && selectedSpreadsheetId) || sheetUrl ? 'On' : 'Setup'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            handleSync();
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold text-[#0A2E6E] hover:bg-[#F5F8FD] cursor-pointer"
+                        >
+                          <RefreshCw className={`w-4.5 h-4.5 text-[#0B6EF3] shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+                          <span>Sync Records</span>
+                        </button>
+                      </div>
 
-                    <div className="my-2 border-t border-[#E6ECF5]" />
+                      {/* SETTINGS */}
+                      <div className="space-y-0.5 pt-2 border-t border-[#E6ECF5] pb-4">
+                        <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#52698E]">
+                          Settings
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => navigateAdmin('profile')}
+                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold cursor-pointer ${
+                            activeTab === 'profile'
+                              ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                              : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                          }`}
+                        >
+                          <UserIcon className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                          <span>My Profile</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            setNotifOpen(true);
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-[13.5px] font-semibold text-[#0A2E6E] hover:bg-[#F5F8FD] cursor-pointer"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Bell className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                            <span>Notifications</span>
+                          </span>
+                          {pendingFollowUps.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[11px] font-bold tabular-nums">
+                              {pendingFollowUps.length}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateAdmin('settings')}
+                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold cursor-pointer ${
+                            activeTab === 'admin' && adminSection === 'settings'
+                              ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                              : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                          }`}
+                        >
+                          <Settings className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                          <span>Settings</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                        >
+                          <LogOut className="w-4.5 h-4.5 shrink-0" />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3 space-y-1 flex-1 overflow-y-auto">
+                      {[
+                        { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
+                        { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
+                        { label: 'Visits (To Visit / Done)', icon: MapPin, onClick: () => startAction('visits') },
+                        { label: 'Add New Visit', icon: Plus, onClick: () => startAction('visit') },
+                        { label: 'Add New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
+                        { label: 'Visit Verification', icon: Camera, onClick: () => startAction('verification') },
+                        { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startAction('order') },
+                        { label: 'Visit Outcome & Follow-up', icon: Calendar, onClick: () => startAction('outcome') },
+                        { label: 'Expense & Tour Report', icon: IndianRupee, onClick: () => startAction('expense') },
+                        { label: 'Reports & Summary', icon: BarChart3, onClick: () => startAction('reports') },
+                        { label: 'Profile & Sync', icon: UserIcon, onClick: () => { setActiveTab('profile'); setDrawerOpen(false); } },
+                      ].map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            onClick={item.onClick}
+                            className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] transition-colors cursor-pointer"
+                          >
+                            <Icon className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        setSheetModalOpen(true);
-                      }}
-                      className="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
-                    >
-                      <span className="flex items-center gap-3">
-                        <FileSpreadsheet className="w-4.5 h-4.5 text-[#15803D]" />
-                        <span>Google Sheet Sync</span>
-                      </span>
-                      <span className="text-[11px] font-bold text-[#15803D]">
-                        {(googleToken && selectedSpreadsheetId) || sheetUrl
-                          ? 'On'
-                          : 'Setup'}
-                      </span>
-                    </button>
+                      <div className="my-2 border-t border-[#E6ECF5]" />
 
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
-                    >
-                      <LogOut className="w-4.5 h-4.5 shrink-0" />
-                      <span>Logout</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setSheetModalOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <FileSpreadsheet className="w-4.5 h-4.5 text-[#15803D]" />
+                          <span>Google Sheet Sync</span>
+                        </span>
+                        <span className="text-[11px] font-bold text-[#15803D]">
+                          {(googleToken && selectedSpreadsheetId) || sheetUrl
+                            ? 'On'
+                            : 'Setup'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                      >
+                        <LogOut className="w-4.5 h-4.5 shrink-0" />
+                        <span>Logout</span>
+                      </button>
+                    </div>
+                  )}
                 </motion.aside>
               </motion.div>
             )}
@@ -2229,27 +2596,29 @@ function NavTabButton({
   icon: Icon,
   label,
   onClick,
+  compact = false,
 }: {
   active: boolean;
   icon: typeof Home;
   label: string;
   onClick: () => void;
+  compact?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer group"
+      className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer group min-w-0"
     >
       <Icon
-        className={`w-[22px] h-[22px] transition-colors ${
+        className={`${compact ? 'w-[20px] h-[20px]' : 'w-[22px] h-[22px]'} transition-colors ${
           active
             ? 'text-[#0B6EF3] stroke-[2.5]'
             : 'text-[#35507D] group-hover:text-[#0A2E6E] stroke-[1.9]'
         }`}
       />
       <span
-        className={`text-[10.5px] leading-tight whitespace-nowrap ${
+        className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} leading-tight whitespace-nowrap truncate max-w-full ${
           active ? 'font-bold text-[#0B6EF3]' : 'font-medium text-[#476088]'
         }`}
       >

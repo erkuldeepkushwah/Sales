@@ -1,118 +1,396 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, MapPin, Store, IndianRupee, RefreshCw, Search, ShieldCheck, Users, Pencil, Trash2 } from 'lucide-react';
-import { authenticatedSalesFetch } from '@/lib/sales-auth';
-import type { SalesDirectoryUser, SalesUserStatus } from '@/lib/sales-roles';
+import React, { useMemo } from 'react';
+import {
+  ArrowLeft,
+  ChevronRight,
+  CreditCard,
+  IndianRupee,
+  MapPin,
+  ShieldCheck,
+  ShoppingCart,
+  Store,
+  TrendingUp,
+  UserCheck,
+} from 'lucide-react';
+import type {
+  AdminSection,
+  CallLogRecord,
+  DealerRecord,
+  ExpenseRecord,
+} from '@/lib/types';
+import { formatINR } from '@/lib/seed-data';
+import {
+  ADMIN_REPORT_CATALOG,
+  AdminReportKind,
+  AdminReportView,
+  AdminReportsHub,
+  SalesTargetMap,
+} from './AdminReportsSuite';
+import {
+  AdminDownloadReportsView,
+  AdminSalesmenView,
+  AdminSettingsView,
+  AdminTargetsView,
+  AdminUsersView,
+} from './AdminManagementViews';
 
-type Props = {
-  dealers: number; visits: number; expenses: number;
-  onDealers: () => void; onVisits: () => void; onExpenses: () => void; onReports: () => void;
+export const ADMIN_SECTION_TITLES: Record<AdminSection, string> = {
+  dashboard: 'Admin Panel',
+  users: 'Manage Users',
+  salesmen: 'Salesman Management',
+  dealers: 'Dealer Management',
+  targets: 'Target Management',
+  'reports-hub': 'Reports',
+  'sales-overview': 'Sales Overview',
+  'state-performance': 'State-wise Performance',
+  'salesman-performance': 'Salesman Performance',
+  'daily-visit': 'Daily Visit Report',
+  'new-dealer': 'New Dealer Report',
+  'live-demo': 'Live Demo Report',
+  'order-report': 'Order Report',
+  'collection-report': 'Collection Report',
+  'expense-report': 'Expense Report',
+  'travel-distance': 'Travel & Distance Report',
+  'followup-report': 'Follow-up Report',
+  'download-reports': 'Download Reports',
+  settings: 'Settings',
+  profile: 'My Profile',
 };
 
-export default function AdminPanel({ dealers, visits, expenses, onDealers, onVisits, onExpenses, onReports }: Props) {
-  const [users, setUsers] = useState<SalesDirectoryUser[]>([]);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'current' | 'removed'>('current');
-  const [limit, setLimit] = useState(20);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ id: string; name: string; status: SalesUserStatus } | null>(null);
+const REPORT_KINDS = new Set<string>(ADMIN_REPORT_CATALOG.map((r) => r.id));
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
-    try {
-      const response = await authenticatedSalesFetch('/api/users');
-      const result = await response.json() as { users?: SalesDirectoryUser[]; error?: string };
-      if (!response.ok || !result.users) throw new Error(result.error || 'Could not load users.');
-      setUsers(result.users);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not load users.'); }
-    finally { setLoading(false); }
-  }, []);
+interface AdminPanelProps {
+  section: AdminSection;
+  onChangeSection: (section: AdminSection) => void;
+  dealers: DealerRecord[];
+  callLogs: CallLogRecord[];
+  expenses: ExpenseRecord[];
+  salesmen: string[];
+  targets: SalesTargetMap;
+  onSaveTargets: (next: SalesTargetMap) => void;
+  onAddSalesman: (name: string) => void;
+  onSelectDealer: (d: DealerRecord) => void;
+  onSelectCall: (c: CallLogRecord) => void;
+  onSelectExpense: (e: ExpenseRecord) => void;
+  onDeleteCall?: (id: string) => void;
+  onDeleteExpense?: (id: string) => void;
+  sheetConnectedName?: string;
+  isOnline: boolean;
+  syncing: boolean;
+  onSyncNow: () => void;
+  onOpenSheetModal: () => void;
+  onOpenNotifications: () => void;
+  onNotify: (msg: string) => void;
+}
 
-  useEffect(() => { void load(); }, [load]);
+export default function AdminPanel({
+  section,
+  onChangeSection,
+  dealers,
+  callLogs,
+  expenses,
+  salesmen,
+  targets,
+  onSaveTargets,
+  onAddSalesman,
+  onSelectDealer,
+  onSelectCall,
+  onSelectExpense,
+  onDeleteCall,
+  onDeleteExpense,
+  sheetConnectedName,
+  isOnline,
+  syncing,
+  onSyncNow,
+  onOpenSheetModal,
+  onOpenNotifications,
+  onNotify,
+}: AdminPanelProps) {
+  const stats = useMemo(() => {
+    const totalSales = callLogs.reduce(
+      (sum, c) => sum + (Number(c.orderValuePreGst) || 0),
+      0
+    );
+    const totalExpenses = expenses.reduce(
+      (sum, e) => sum + (Number(e.amount) || 0),
+      0
+    );
+    const totalOrders = callLogs.filter(
+      (c) =>
+        (Number(c.orderValuePreGst) || 0) > 0 ||
+        c.callOutcome === 'Order Booked'
+    ).length;
 
-  const update = async (change: { id: string; name?: string; status?: SalesUserStatus }) => {
-    setBusy(true); setError('');
-    try {
-      const response = await authenticatedSalesFetch('/api/users', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
-      });
-      const data = await response.json() as { user?: SalesDirectoryUser; error?: string };
-      if (!response.ok || !data.user) throw new Error(data.error || 'Could not update user.');
-      setUsers((previous) => previous.map((item) => item.id === data.user!.id ? data.user! : item));
-      setEdit(null); setConfirm(null);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update user.'); }
-    finally { setBusy(false); }
-  };
+    return {
+      totalSales,
+      totalExpenses,
+      totalDealers: dealers.length,
+      totalOrders,
+    };
+  }, [dealers.length, callLogs, expenses]);
 
-  const filtered = useMemo(() => users.filter((user) =>
-    (status === 'removed' ? user.status === 'removed' : user.status !== 'removed') &&
-    `${user.name} ${user.mobile}`.toLowerCase().includes(query.trim().toLowerCase())
-  ), [users, query, status]);
-
-  const shortcuts = [
-    { label: 'Dealers', count: dealers, icon: Store, action: onDealers },
-    { label: 'Daily visits', count: visits, icon: MapPin, action: onVisits },
-    { label: 'Expenses', count: expenses, icon: IndianRupee, action: onExpenses },
-    { label: 'Reports', count: null, icon: BarChart3, action: onReports },
+  const kpiCards = [
+    {
+      label: 'Total Sales',
+      value: formatINR(stats.totalSales),
+      icon: TrendingUp,
+      target: 'sales-overview' as AdminSection,
+    },
+    {
+      label: 'Total Expenses',
+      value: formatINR(stats.totalExpenses),
+      icon: CreditCard,
+      target: 'expense-report' as AdminSection,
+    },
+    {
+      label: 'Total Dealers',
+      value: String(stats.totalDealers),
+      icon: Store,
+      target: 'new-dealer' as AdminSection,
+    },
+    {
+      label: 'Total Orders',
+      value: String(stats.totalOrders),
+      icon: ShoppingCart,
+      target: 'order-report' as AdminSection,
+    },
   ];
 
+  const quickActions: Array<{
+    id: AdminSection;
+    title: string;
+    subtitle: string;
+    icon: typeof Store;
+    featured?: boolean;
+  }> = [
+    {
+      id: 'salesmen',
+      title: 'Manage Sales',
+      subtitle: 'Salesmen, team users & monthly targets',
+      icon: UserCheck,
+      featured: true,
+    },
+    {
+      id: 'new-dealer',
+      title: 'Dealer Report',
+      subtitle: 'View all dealer records & tiers',
+      icon: Store,
+    },
+    {
+      id: 'daily-visit',
+      title: 'Visit Report',
+      subtitle: 'Daily field visits & outcomes',
+      icon: MapPin,
+    },
+    {
+      id: 'expense-report',
+      title: 'Expense Report',
+      subtitle: 'Travel, fuel, food & lodging claims',
+      icon: IndianRupee,
+    },
+    {
+      id: 'order-report',
+      title: 'Order Report',
+      subtitle: 'Orders, payments & dispatch status',
+      icon: ShoppingCart,
+    },
+  ];
+
+  const isReportView = REPORT_KINDS.has(section);
+
+  if (section === 'dashboard') {
+    return (
+      <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-3 pb-28 bg-white">
+        {/* Hero Blue Gradient Banner matching Field Sales screenshot */}
+        <div className="relative w-full min-h-[130px] rounded-2xl overflow-hidden bg-gradient-to-r from-[#064CC9] via-[#0B6EF3] to-[#1E88F5] shadow-md px-5 py-4 flex items-center justify-between gap-3">
+          <div className="relative z-10 min-w-0 flex-1">
+            <h2 className="text-[21px] font-extrabold text-white leading-[1.18] tracking-[-0.015em]">
+              Admin Dashboard
+            </h2>
+            <p className="mt-1.5 text-[12.5px] font-medium text-white/90 leading-snug max-w-[230px]">
+              Monitor sales, expenses, dealers, visits &amp; orders in one place
+            </p>
+          </div>
+          <div
+            aria-hidden="true"
+            className="relative z-10 w-[76px] h-[76px] rounded-2xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-inner"
+          >
+            <ShieldCheck className="w-10 h-10 text-white stroke-[1.9]" />
+          </div>
+          {/* Soft decorative rings */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/10"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-6 -bottom-12 w-28 h-28 rounded-full bg-white/10"
+          />
+        </div>
+
+        {/* 2x2 KPI Summary Cards: ONLY Total Sales, Total Expenses, Total Dealers, Total Orders */}
+        <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+          {kpiCards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <button
+                key={card.label}
+                type="button"
+                onClick={() => onChangeSection(card.target)}
+                className="flex items-center gap-3 px-3 py-3.5 rounded-2xl bg-white border border-[#E1E8F3] hover:border-[#0B6EF3]/50 fs-card-shadow text-left transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#EAF2FF] text-[#0B6EF3] flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5 stroke-[2.2]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11.5px] font-medium text-[#475E82] leading-tight truncate">
+                    {card.label}
+                  </p>
+                  <p className="mt-0.5 text-[16.5px] font-extrabold text-[#0A2E6E] tabular-nums leading-tight truncate">
+                    {card.value}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Quick Actions: Exact 5 requested actions matching screenshot card style */}
+        <div className="mt-5">
+          <h3 className="text-[16px] font-bold text-[#0A2E6E] mb-2.5 px-0.5">
+            Quick Actions
+          </h3>
+          <div className="space-y-2.5">
+            {quickActions.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => onChangeSection(item.id)}
+                  className={`w-full min-h-[64px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-left transition-all active:scale-[0.99] cursor-pointer ${
+                    item.featured
+                      ? 'bg-[#EAF2FF] border border-[#CBE0FF] hover:bg-[#DFECFF]'
+                      : 'bg-white border border-[#E1E8F3] hover:border-[#BFD4F2] hover:bg-[#F8FBFF]'
+                  }`}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                      item.featured
+                        ? 'bg-[#0B6EF3] text-white shadow-sm'
+                        : 'bg-[#EEF3FA] text-[#0A2E6E]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 stroke-[2.1]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14.5px] font-bold text-[#0A2E6E] leading-snug truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[12px] text-[#52698E] truncate">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[#0A2E6E]/70 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-3 pb-28 space-y-4 bg-white">
-      <div className="rounded-2xl bg-gradient-to-r from-[#064CC9] to-[#1E88F5] p-4 text-white flex items-center gap-3">
-        <ShieldCheck className="w-8 h-8 shrink-0" />
-        <div><h2 className="text-[18px] font-extrabold">Admin Dashboard</h2><p className="text-sm text-white/85">Manage sales records and staff access</p></div>
+    <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-2 pb-28 bg-white space-y-3">
+      {/* Sub-view navigation header */}
+      <div className="flex items-center gap-2 pb-2 border-b border-[#EEF3FA]">
+        <button
+          type="button"
+          onClick={() => onChangeSection(isReportView ? 'reports-hub' : 'dashboard')}
+          aria-label="Back"
+          className="w-9 h-9 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] text-[#0A2E6E] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        >
+          <ArrowLeft className="w-4.5 h-4.5" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[16px] font-extrabold text-[#0A2E6E] truncate">
+            {ADMIN_SECTION_TITLES[section]}
+          </h2>
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-2.5">
-        {shortcuts.map(({ label, count, icon: Icon, action }) => (
-          <button key={label} type="button" onClick={action} className="text-left rounded-2xl p-3.5 border border-[#DCE6F5] bg-[#F5F8FD] hover:border-[#0B6EF3]">
-            <Icon className="w-5 h-5 text-[#0B6EF3] mb-2" />
-            <p className="font-bold text-[#0A2E6E] text-sm">{label}</p>
-            {count !== null && <p className="text-xl font-extrabold text-[#0A2E6E] tabular-nums">{count}</p>}
-          </button>
-        ))}
-      </div>
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 font-extrabold text-[#0A2E6E]"><Users className="w-5 h-5 text-[#0B6EF3]" /> Users ({users.filter(u => u.status !== 'removed').length})</h3>
-          <button onClick={() => void load()} disabled={loading || busy} aria-label="Refresh users" className="p-2 rounded-lg bg-[#EAF2FF] text-[#0B6EF3] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
-        </div>
-        <div className="relative">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-[#52698E]" />
-          <input aria-label="Search users" placeholder="Search name or mobile" value={query} onChange={e => { setQuery(e.target.value); setLimit(20); }} className="w-full rounded-xl border border-[#D6E1F0] pl-10 pr-3 py-2.5 text-sm text-[#0A2E6E]" />
-        </div>
-        <div className="flex gap-2">
-          {(['current', 'removed'] as const).map(item => <button key={item} onClick={() => { setStatus(item); setLimit(20); }} className={`px-3 py-2 rounded-lg text-xs font-bold ${status === item ? 'bg-[#0B6EF3] text-white' : 'bg-[#EAF2FF] text-[#0A2E6E]'}`}>{item === 'current' ? 'All users' : 'Removed'}</button>)}
-        </div>
-        {error && <p role="alert" className="rounded-xl bg-red-50 text-red-700 p-3 text-sm">{error}</p>}
-        {loading ? <p className="text-sm text-[#52698E]">Loading users…</p> : filtered.length === 0 ? <p className="text-sm text-[#52698E]">No users found.</p> :
-          filtered.slice(0, limit).map(user => (
-            <div key={user.id} className="rounded-xl border border-[#DCE6F5] p-3 space-y-2">
-              <div className="flex justify-between gap-2">
-                <div className="min-w-0"><p className="font-bold text-[#0A2E6E] truncate">{user.name}</p><p className="text-xs text-[#52698E]">+91 {user.mobile}</p></div>
-                <span className={`shrink-0 h-fit rounded-md px-2 py-1 text-xs font-bold ${user.role === 'admin' ? 'bg-[#EAF2FF] text-[#0B6EF3]' : user.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{user.role === 'admin' ? 'Admin' : user.status === 'active' ? 'Active' : user.status === 'blocked' ? 'Blocked' : 'Removed'}</span>
-              </div>
-              {user.role !== 'admin' && <div className="flex flex-wrap items-center gap-2">
-                {user.status !== 'removed' && <button disabled={busy} onClick={() => setEdit({ id: user.id, name: user.name })} className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#EAF2FF] text-[#0B6EF3] flex items-center gap-1"><Pencil className="w-3 h-3" /> Edit name</button>}
-                <button disabled={busy} onClick={() => setConfirm({ id: user.id, name: user.name, status: user.status === 'active' ? 'blocked' : 'active' })} className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#F5F8FD] text-[#0A2E6E]">{user.status === 'active' ? 'Block' : 'Restore access'}</button>
-                {user.status !== 'removed' && <button disabled={busy} onClick={() => setConfirm({ id: user.id, name: user.name, status: 'removed' })} className="px-2.5 py-1.5 rounded-md text-xs font-semibold text-red-700 bg-red-50 flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>}
-              </div>}
-            </div>
-          ))
-        }
-        {!loading && filtered.length > limit && <button onClick={() => setLimit(n => n + 20)} className="w-full rounded-xl border border-[#DCE6F5] py-2 text-sm text-[#0B6EF3] font-semibold">Load more</button>}
-      </section>
-      {(edit || confirm) && <div className="fixed inset-0 bg-black/40 z-[80] flex items-center justify-center p-5">
-        <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-4">
-          <h3 className="text-[#0A2E6E] text-lg font-bold">{edit ? 'Edit user name' : confirm?.status === 'removed' ? 'Remove user?' : confirm?.status === 'blocked' ? 'Block user?' : 'Restore access?'}</h3>
-          {edit ? <input aria-label="User name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} className="w-full border rounded-xl p-3 text-[#0A2E6E]" maxLength={100} /> : <p className="text-sm text-[#52698E]">{confirm?.name}: {confirm?.status === 'active' ? 'allow Sales app access again.' : 'prevent access to the Sales app. Existing sales records are retained.'}</p>}
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          <div className="flex gap-2"><button disabled={busy} onClick={() => { setEdit(null); setConfirm(null); setError(''); }} className="flex-1 py-2.5 rounded-xl bg-[#F5F8FD] font-semibold text-[#0A2E6E]">Cancel</button><button disabled={busy || Boolean(edit && edit.name.trim().length < 2)} onClick={() => edit ? void update(edit) : confirm && void update({ id: confirm.id, status: confirm.status })} className="flex-1 py-2.5 rounded-xl bg-[#0B6EF3] text-white font-bold disabled:opacity-50">{busy ? 'Saving…' : 'Confirm'}</button></div>
-        </div>
-      </div>}
+
+      {section === 'users' && <AdminUsersView />}
+
+      {section === 'salesmen' && (
+        <AdminSalesmenView
+          salesmen={salesmen}
+          dealers={dealers}
+          callLogs={callLogs}
+          expenses={expenses}
+          onAddSalesman={onAddSalesman}
+          onOpenTargets={() => onChangeSection('targets')}
+          onOpenUsers={() => onChangeSection('users')}
+          onNotify={onNotify}
+        />
+      )}
+
+      {section === 'targets' && (
+        <AdminTargetsView
+          salesmen={salesmen}
+          callLogs={callLogs}
+          targets={targets}
+          onSaveTargets={onSaveTargets}
+          onNotify={onNotify}
+        />
+      )}
+
+      {section === 'reports-hub' && (
+        <AdminReportsHub
+          dealers={dealers}
+          callLogs={callLogs}
+          expenses={expenses}
+          onOpenSection={onChangeSection}
+        />
+      )}
+
+      {isReportView && (
+        <AdminReportView
+          kind={section as AdminReportKind}
+          dealers={dealers}
+          callLogs={callLogs}
+          expenses={expenses}
+          targets={targets}
+          onSelectDealer={onSelectDealer}
+          onSelectCall={onSelectCall}
+          onSelectExpense={onSelectExpense}
+          onDeleteCall={onDeleteCall}
+          onDeleteExpense={onDeleteExpense}
+          onNotify={onNotify}
+        />
+      )}
+
+      {section === 'download-reports' && (
+        <AdminDownloadReportsView
+          dealers={dealers}
+          callLogs={callLogs}
+          expenses={expenses}
+          onNotify={onNotify}
+        />
+      )}
+
+      {section === 'settings' && (
+        <AdminSettingsView
+          sheetConnectedName={sheetConnectedName}
+          isOnline={isOnline}
+          syncing={syncing}
+          onSyncNow={onSyncNow}
+          onOpenSheetModal={onOpenSheetModal}
+          onOpenNotifications={onOpenNotifications}
+          onOpenDownloadReports={() => onChangeSection('download-reports')}
+        />
+      )}
     </div>
   );
 }
