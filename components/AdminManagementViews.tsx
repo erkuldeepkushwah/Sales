@@ -23,10 +23,9 @@ import type { CallLogRecord, DealerRecord, ExpenseRecord } from '@/lib/types';
 import { formatINR } from '@/lib/seed-data';
 import {
   SalesTargetMap,
-  exportDealersCsv,
-  exportExpensesCsv,
-  exportVisitsCsv,
+  ADMIN_REPORT_CATALOG,
 } from './AdminReportsSuite';
+import { downloadAdminPdf, type PdfKind } from '@/lib/admin-pdf';
 
 export function AdminUsersView() {
   const [users, setUsers] = useState<SalesDirectoryUser[]>([]);
@@ -614,74 +613,48 @@ export function AdminTargetsView({
 }
 
 export function AdminDownloadReportsView({
-  dealers,
-  callLogs,
-  expenses,
-  onNotify,
+  dealers, callLogs, expenses, targets, onNotify,
 }: {
   dealers: DealerRecord[];
   callLogs: CallLogRecord[];
   expenses: ExpenseRecord[];
+  targets: SalesTargetMap;
   onNotify: (msg: string) => void;
 }) {
-  const items = [
-    {
-      title: 'Dealer Master Report (CSV)',
-      subtitle: `${dealers.length} dealer records with contact, city, state & tier`,
-      icon: Store,
-      action: () => {
-        exportDealersCsv(dealers);
-        onNotify('Dealer CSV downloaded.');
-      },
-    },
-    {
-      title: 'Visits & Orders Report (CSV)',
-      subtitle: `${callLogs.length} calls with order values, payments & follow-ups`,
-      icon: Download,
-      action: () => {
-        exportVisitsCsv(callLogs);
-        onNotify('Visits & Orders CSV downloaded.');
-      },
-    },
-    {
-      title: 'Expenses & Travel Report (CSV)',
-      subtitle: `${expenses.length} claims with fuel, hotel & odometer KM`,
-      icon: Download,
-      action: () => {
-        exportExpensesCsv(expenses);
-        onNotify('Expenses CSV downloaded.');
-      },
-    },
+  const items: Array<{ title: string; kind: PdfKind; subtitle: string }> = [
+    { title: 'Dealer Master Report', kind: 'dealers', subtitle: `${dealers.length} dealers` },
+    { title: 'Visits & Orders Report', kind: 'visits', subtitle: `${callLogs.length} visits` },
+    { title: 'Expenses & Travel Report', kind: 'expenses', subtitle: `${expenses.length} expenses` },
+    ...ADMIN_REPORT_CATALOG.map(item => ({ title: item.title, kind: item.id, subtitle: item.subtitle })),
   ];
-
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-r from-[#064CC9] to-[#1E88F5] p-4 text-white">
         <h3 className="text-[18px] font-extrabold">Download Reports</h3>
-        <p className="text-[12.5px] text-white/85 mt-0.5">
-          Export clean CSV spreadsheets ready for Excel or Google Sheets
-        </p>
+        <p className="text-[12.5px] text-white/85 mt-0.5">Download each report as a PDF</p>
       </div>
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <button
-            key={item.title}
-            type="button"
-            onClick={item.action}
-            className="w-full p-4 rounded-2xl bg-white border border-[#E1E8F3] hover:border-[#0B6EF3]/60 fs-card-shadow flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-all"
-          >
-            <div className="w-11 h-11 rounded-full bg-[#EAF2FF] text-[#0B6EF3] flex items-center justify-center shrink-0">
-              <Icon className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[14.5px] font-bold text-[#0A2E6E]">{item.title}</p>
-              <p className="text-[12px] text-[#52698E]">{item.subtitle}</p>
-            </div>
-            <Download className="w-5 h-5 text-[#0B6EF3] shrink-0" />
-          </button>
-        );
-      })}
+      {items.map(item => (
+        <button
+          key={item.kind}
+          type="button"
+          onClick={() => {
+            try {
+              downloadAdminPdf(item.kind, { dealers, callLogs, expenses, targets });
+              onNotify(`${item.title} PDF downloaded.`);
+            } catch {
+              onNotify('PDF download failed. Please try again.');
+            }
+          }}
+          className="w-full p-4 rounded-2xl bg-white border border-[#E1E8F3] hover:border-[#0B6EF3]/60 fs-card-shadow flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-all"
+        >
+          <div className="w-11 h-11 rounded-full bg-[#EAF2FF] text-[#0B6EF3] flex items-center justify-center shrink-0"><Download className="w-5 h-5" /></div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[14.5px] font-bold text-[#0A2E6E]">{item.title}</p>
+            <p className="text-[12px] text-[#52698E]">{item.subtitle}</p>
+          </div>
+          <span className="text-xs font-bold text-[#0B6EF3]">PDF</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -781,7 +754,7 @@ export function AdminSettingsView({
         <span>
           <span className="block text-[14px] font-bold text-[#0A2E6E]">Backup &amp; Export</span>
           <span className="block text-[12px] text-[#52698E]">
-            Download CSV reports
+            Download PDF reports
           </span>
         </span>
       </button>

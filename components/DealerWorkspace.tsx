@@ -1862,7 +1862,7 @@ export default function DealerWorkspace() {
                         { label: 'Visit Report', icon: MapPin, onClick: () => navigateAdmin('daily-visit') },
                         { label: 'Expense Report', icon: IndianRupee, onClick: () => navigateAdmin('expense-report') },
                         { label: 'Order Report', icon: ShoppingCart, onClick: () => navigateAdmin('order-report') },
-                        { label: 'Download CSV', icon: Download, onClick: () => navigateAdmin('download-reports') },
+                        { label: 'Download PDF', icon: Download, onClick: () => navigateAdmin('download-reports') },
                       ].map((item) => {
                         const Icon = item.icon;
                         return (

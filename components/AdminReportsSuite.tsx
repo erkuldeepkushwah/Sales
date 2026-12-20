@@ -32,6 +32,7 @@ import {
   ExpenseRecord,
 } from '@/lib/types';
 import { formatINR, formatReadableDate } from '@/lib/seed-data';
+import { downloadAdminPdf } from '@/lib/admin-pdf';
 
 export interface SalesTargetMap {
   [salesmanName: string]: number;
@@ -374,7 +375,7 @@ export function AdminReportsHub({
         className="w-full h-12 rounded-2xl bg-[#EAF2FF] border border-[#CBE0FF] text-[#0B6EF3] text-[14px] font-bold flex items-center justify-center gap-2 hover:bg-[#DCEAFF] cursor-pointer transition-colors"
       >
         <Download className="w-4.5 h-4.5" />
-        <span>Download CSV Reports</span>
+        <span>Download PDF Reports</span>
       </button>
     </div>
   );
@@ -612,14 +613,12 @@ export function AdminReportView({
   }, [dealers, callLogs, expenses]);
 
   const handleExportCurrent = () => {
-    if (kind === 'new-dealer') {
-      exportDealersCsv(dealers);
-    } else if (kind === 'expense-report' || kind === 'travel-distance') {
-      exportExpensesCsv(expenses);
-    } else {
-      exportVisitsCsv(callLogs);
+    try {
+      downloadAdminPdf(kind, { dealers, callLogs, expenses, targets });
+      onNotify('Report exported as PDF.');
+    } catch {
+      onNotify('PDF download failed. Please try again.');
     }
-    onNotify('Report exported as CSV.');
   };
 
   const catIcon = (name: string) => {
@@ -638,7 +637,7 @@ export function AdminReportView({
           className="px-3 py-1.5 rounded-xl bg-[#EAF2FF] hover:bg-[#DCEAFF] text-[#0B6EF3] text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Export CSV</span>
+          <span>Export PDF</span>
         </button>
       </div>
 
