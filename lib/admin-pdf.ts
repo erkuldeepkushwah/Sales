@@ -60,54 +60,112 @@ function ascii(value: unknown): string {
   return String(value ?? '').normalize('NFKD').replace(/[^\x20-\x7e]/g, '?');
 }
 function pdfEscape(value: string): string { return value.replace(/[\\()]/g, '\\$&'); }
-function wrap(value: string, max: number): string[] {
-  const words = ascii(value).split(/\s+/); const lines: string[] = []; let line = '';
+function splitCell(value: string, width: number): string[] {
+  const maxChars = Math.max(7, Math.floor((width - 10) / 4.8));
+  const words = ascii(value).split(/\s+/);
+  const lines: string[] = []; let line = '';
   for (const word of words) {
-    if (word.length > max) {
+    if (word.length > maxChars) {
       if (line) { lines.push(line); line = ''; }
-      for (let i = 0; i < word.length; i += max) lines.push(word.slice(i, i + max));
-    } else if ((line + ' ' + word).trim().length > max) { lines.push(line); line = word; }
-    else line = (line + ' ' + word).trim();
+      for (let i = 0; i < word.length; i += maxChars) lines.push(word.slice(i, i + maxChars));
+    } else if ((line + ' ' + word).trim().length > maxChars) {
+      if (line) lines.push(line);
+      line = word;
+    } else line = (line + ' ' + word).trim();
   }
   if (line) lines.push(line);
   return lines.length ? lines : ['-'];
 }
+
 function createPdf(title: string, entries: Row[]): Blob {
-  const pages: string[][] = [[]]; let y = 748;
-  const addPage = () => { pages.push([]); y = 748; heading(); };
-  const draw = (text: string, fontSize = 10, x = 45) => {
-    if (y < 58) addPage();
-    pages[pages.length - 1].push(`BT /F1 ${fontSize} Tf ${x} ${y} Td (${pdfEscape(text)}) Tj ET`);
-    y -= fontSize + 6;
+  // A4 landscape. Split wide reports into column groups so no cell is clipped.
+  const pageWidth = 842, pageHeight = 595, left = 38, right = 804;
+  const pages: string[][] = [];
+  const columns = Array.from(new Set(entries.flatMap(entry => entry.map(([label]) => label))));
+  if (!columns.length) columns.push('Details');
+  const columnGroups: string[][] = [];
+  for (let index = 0; index < columns.length; index += 7) columnGroups.push(columns.slice(index, index + 7));
+
+  function addPage(): string[] { const page: string[] = []; pages.push(page); return page; }
+  const text = (page: string[], value: string, x: number, y: number, size = 8) => {
+    page.push(`BT /F1 ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEscape(ascii(value))}) Tj ET`);
   };
-  const heading = () => { draw(ascii(title), 17); draw('Sales Executive  |  ' + new Date().toLocaleString('en-IN'), 9); y -= 10; };
-  heading();
-  if (!entries.length) draw('No records for this report.');
-  entries.forEach((entry, index) => {
-    if (y < 115) addPage();
-    draw(`Record ${index + 1}`, 11);
-    for (const [label, value] of entry) {
-      const lines = wrap(`${label}: ${value ?? '-'}`, 91);
-      for (const line of lines) draw(line);
+  const fill = (page: string[], x: number, y: number, width: number, height: number, rgb: string) => {
+    page.push(`${rgb} rg ${x.toFixed(1)} ${y.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)} re f`);
+  };
+  const line = (page: string[], x1: number, y1: number, x2: number, y2: number) => {
+    page.push(`0.82 0.86 0.93 RG 0.5 w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  };
+  const cellSizes = (group: string[]) => {
+    const available = right - left - 37;
+    const weights = group.map(label => Math.min(2.2, Math.max(1, label.length / 12)));
+    const sum = weights.reduce((total, weight) => total + weight, 0);
+    return [37, ...weights.map(weight => available * weight / sum)];
+  };
+  const drawHeader = (page: string[], group: string[], sizes: number[], groupIndex: number) => {
+    fill(page, left, 522, right - left, 42, '0.04 0.20 0.47');
+    page.push('1 1 1 rg');
+    text(page, title, left + 10, 539, 16);
+    text(page, `Sales Executive | ${new Date().toLocaleDateString('en-IN')} | Columns ${groupIndex + 1}/${columnGroups.length}`, left + 10, 527, 8);
+    page.push('0.04 0.15 0.32 rg');
+    fill(page, left, 493, right - left, 28, '0.88 0.93 1');
+    let x = left;
+    ['#', ...group].forEach((label, index) => {
+      splitCell(label, sizes[index]).slice(0, 2).forEach((part, n) => text(page, part, x + 5, 509 - n * 9, 8));
+      x += sizes[index];
+    });
+    line(page, left, 493, right, 493);
+  };
+  columnGroups.forEach((group, groupIndex) => {
+    const sizes = cellSizes(group);
+    let page = addPage(), y = 493;
+    drawHeader(page, group, sizes, groupIndex);
+    if (!entries.length) {
+      text(page, 'No records for this report.', left + 10, y - 22, 10);
+      return;
     }
-    y -= 8;
+    entries.forEach((entry, rowIndex) => {
+      const fields = new Map(entry.map(([label, value]) => [label, String(value ?? '-')]));
+      const values = [String(rowIndex + 1), ...group.map(label => fields.get(label) ?? '-')];
+      const cells = values.map((value, col) => splitCell(value, sizes[col]));
+      const rowHeight = Math.max(23, Math.max(...cells.map(cell => cell.length)) * 11 + 10);
+      if (y - rowHeight < 42) {
+        page = addPage();
+        drawHeader(page, group, sizes, groupIndex);
+        y = 493;
+      }
+      if (rowIndex % 2 === 0) fill(page, left, y - rowHeight, right - left, rowHeight, '0.97 0.98 1');
+      let x = left;
+      cells.forEach((cell, col) => {
+        cell.forEach((part, lineIndex) => text(page, part, x + 5, y - 14 - lineIndex * 11, 8));
+        x += sizes[col];
+        line(page, x, y - rowHeight, x, y);
+      });
+      y -= rowHeight;
+      line(page, left, y, right, y);
+    });
   });
+
   const objects: string[] = [''];
-  const add = (s: string) => { objects.push(s); return objects.length - 1; };
-  const catalog = add(''); const root = add(''); const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const add = (value: string) => { objects.push(value); return objects.length - 1; };
+  const catalog = add(''), root = add(''), font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const refs: number[] = [];
-  for (const page of pages) {
+  pages.forEach((page, index) => {
+    text(page, `Page ${index + 1} / ${pages.length}`, right - 75, 23, 8);
     const data = page.join('\n') + '\n';
     const content = add(`<< /Length ${data.length} >>\nstream\n${data}endstream`);
-    refs.push(add(`<< /Type /Page /Parent ${root} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`));
-  }
+    refs.push(add(`<< /Type /Page /Parent ${root} 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`));
+  });
   objects[root] = `<< /Type /Pages /Count ${refs.length} /Kids [${refs.map(ref => `${ref} 0 R`).join(' ')}] >>`;
   objects[catalog] = `<< /Type /Catalog /Pages ${root} 0 R >>`;
   let result = '%PDF-1.4\n'; const offsets = [0];
-  for (let i = 1; i < objects.length; i++) { offsets.push(result.length); result += `${i} 0 obj\n${objects[i]}\nendobj\n`; }
+  for (let index = 1; index < objects.length; index++) {
+    offsets.push(result.length);
+    result += `${index} 0 obj\n${objects[index]}\nendobj\n`;
+  }
   const xref = result.length;
   result += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-  for (let i = 1; i < offsets.length; i++) result += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  for (let index = 1; index < offsets.length; index++) result += `${String(offsets[index]).padStart(10, '0')} 00000 n \n`;
   result += `trailer\n<< /Size ${objects.length} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new Blob([result], { type: 'application/pdf' });
 }
