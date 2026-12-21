@@ -1,20 +1,5 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-plus-jakarta-sans',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'Field Sales — Dealer Master & Call Log',
@@ -40,10 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="en">
       <body
         suppressHydrationWarning
         className="font-sans bg-[#EEF3FA] text-[#0A2E6E] antialiased selection:bg-[#0B6EF3]/15 selection:text-[#0A2E6E]"
@@ -53,3 +35,4 @@ export default function RootLayout({
     </html>
   );
 }
+
