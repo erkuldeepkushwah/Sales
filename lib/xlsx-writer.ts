@@ -10,10 +10,12 @@ export interface Sheet {
   name: string;
   title: string;
   subtitle: string;
+  metaRows?: { row: number; cells: Cell[] }[];
   headers: string[];
   widths: number[];
   rows: Cell[][];
   footer?: Cell[];
+  notes?: string[];
   tableName?: string;
   images?: { row: number; bytes: Uint8Array; extension: 'jpg' | 'png' }[];
 }
@@ -113,7 +115,12 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(String(data).slice(0,32767))}</t></is></c>`;
     };
     const row=(r:number,cells:Cell[],style=0,height=18)=>`<row r="${r}" ht="${height}" customHeight="1">${cells.map((v,c)=>cell(v,r,c,style)).join('')}</row>`;
-    const rows=[row(1,[sheet.title],1,26),row(2,[sheet.subtitle],2,22),row(5,sheet.headers,3,32),...sheetRows.map((v,i)=>row(i+6,v,0,sheet.images?.some(im=>im.row===i+6)?140:30)),...(sheet.footer?[row(endRow+1,sheet.footer,3,30)]:[])];
+    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,m.cells,0,20));
+    const noteStart=endRow+(sheet.footer?2:1);
+    const noteRows=(sheet.notes||[]).map((n,i)=>row(noteStart+i+1,[n],2,22));
+    const lastRow=noteRows.length?noteStart+noteRows.length:endRow+(sheet.footer?1:0);
+    const noteMerges=(sheet.notes||[]).map((_,i)=>`<mergeCell ref="A${noteStart+i+1}:${last}${noteStart+i+1}"/>`);
+    const rows=[row(1,[sheet.title],1,26),row(2,[sheet.subtitle],2,22),...metaXml,row(5,sheet.headers,3,32),...sheetRows.map((v,i)=>row(i+6,v,0,sheet.images?.some(im=>im.row===i+6)?140:30)),...(sheet.footer?[row(endRow+1,sheet.footer,3,30)]:[]),...noteRows];
     let table='';
     if(sheet.tableName){
       const id=`rId${refs.length+1}`;refs.push(relationship(id,'table',`../tables/table${n}.xml`));
@@ -134,7 +141,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       put(`xl/drawings/drawing${n}.xml`,`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${rel}">${anchors.join('')}</xdr:wsDr>`);
       put(`xl/drawings/_rels/drawing${n}.xml.rels`,relationships(imageRels));override(`xl/drawings/drawing${n}.xml`,'drawing');
     }
-    put(`xl/worksheets/sheet${n}.xml`,`<worksheet xmlns="${ns}" xmlns:r="${rel}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}${endRow+(sheet.footer?1:0)}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="1" ySplit="5" topLeftCell="B6" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${sheet.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="2"><mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/></mergeCells>${links.length?`<hyperlinks>${links.join('')}</hyperlinks>`:''}<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${drawing}${table}</worksheet>`);
+    put(`xl/worksheets/sheet${n}.xml`,`<worksheet xmlns="${ns}" xmlns:r="${rel}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="1" ySplit="5" topLeftCell="B6" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${sheet.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${2+noteMerges.length}"><mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/>${noteMerges.join('')}</mergeCells>${links.length?`<hyperlinks>${links.join('')}</hyperlinks>`:''}<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${drawing}${table}</worksheet>`);
     if(refs.length)put(`xl/worksheets/_rels/sheet${n}.xml.rels`,relationships(refs));
     override(`xl/worksheets/sheet${n}.xml`,'spreadsheetml.worksheet');
   });

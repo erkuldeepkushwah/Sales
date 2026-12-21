@@ -40,6 +40,7 @@ import {
   toDateInputValue,
 } from '@/lib/seed-data';
 import PhotoVerificationBlock from './PhotoVerificationBlock';
+import RouteGeoPicker from './RouteGeoPicker';
 
 interface ExpenseWizardFormProps {
   formData: ExpenseRecord;
@@ -111,12 +112,24 @@ export default function ExpenseWizardForm({
     return amt > 0 ? amt : Number(formData.amount) || 0;
   }, [itemsList, itemAmount, formData.amount]);
 
+  const hasOdoReading =
+    formData.odoStartKm != null && formData.odoEndKm != null;
+
   const totalDistanceKm = useMemo(() => {
     if (formData.odoStartKm != null && formData.odoEndKm != null) {
       return Math.max(0, formData.odoEndKm - formData.odoStartKm);
     }
+    if (formData.distanceKm != null && formData.distanceKm > 0) {
+      return formData.distanceKm;
+    }
     return 0;
-  }, [formData.odoStartKm, formData.odoEndKm]);
+  }, [formData.odoStartKm, formData.odoEndKm, formData.distanceKm]);
+
+  const distanceSourceLabel = hasOdoReading
+    ? 'Odometer'
+    : formData.distanceKm != null && formData.distanceKm > 0
+    ? 'Map Pins'
+    : '';
 
   const handleSalesmanChange = (name: string) => {
     const mapped = SALESMAN_AUTOFILL[name];
@@ -722,13 +735,40 @@ export default function ExpenseWizardForm({
             </div>
             <div>
               <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
-                Travel &amp; Odometer Details
+                Travel &amp; Route Map
               </h3>
               <p className="text-[12px] text-[#476088]">
-                Capture journey &amp; distance
+                Pin From &amp; To on map or enter odometer
               </p>
             </div>
           </div>
+
+          {/* Interactive Route Map with draggable From/To pins & auto KM */}
+          <RouteGeoPicker
+            routeFrom={formData.routeFrom || ''}
+            routeFromGeo={formData.routeFromGeo || ''}
+            routeTo={formData.routeTo || ''}
+            routeToGeo={formData.routeToGeo || ''}
+            distanceKm={formData.distanceKm ?? null}
+            onNotify={onNotify}
+            onChange={(patch) => {
+              const nextFrom =
+                patch.routeFrom !== undefined ? patch.routeFrom : formData.routeFrom || '';
+              const nextTo =
+                patch.routeTo !== undefined ? patch.routeTo : formData.routeTo || '';
+              const derivedRoute =
+                nextFrom.trim() && nextTo.trim()
+                  ? `${nextFrom.trim()} → ${nextTo.trim()}`
+                  : formData.tourRouteName;
+              onChange({
+                ...formData,
+                ...patch,
+                ...(patch.routeFrom !== undefined || patch.routeTo !== undefined
+                  ? { tourRouteName: derivedRoute }
+                  : {}),
+              });
+            }}
+          />
 
           <div className="space-y-3.5">
             <div>
@@ -784,11 +824,18 @@ export default function ExpenseWizardForm({
             </div>
 
             {/* Live Total Distance Green Bar */}
-            <div className="px-4 py-3 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] flex items-center justify-between">
-              <span className="text-[14.5px] font-bold text-[#0A2E6E]">
-                Total Distance
-              </span>
-              <span className="text-[17px] font-extrabold text-[#166534] tabular-nums">
+            <div className="px-4 py-3 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[14.5px] font-bold text-[#0A2E6E]">
+                  Total Distance
+                </span>
+                {distanceSourceLabel && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/80 text-[10.5px] font-bold text-[#166534]">
+                    {distanceSourceLabel}
+                  </span>
+                )}
+              </div>
+              <span className="text-[17px] font-extrabold text-[#166534] tabular-nums shrink-0">
                 {totalDistanceKm} KM
               </span>
             </div>
@@ -822,15 +869,19 @@ export default function ExpenseWizardForm({
               <Info className="w-4 h-4 text-[#0B6EF3] shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">
-                  Total Distance = Ending KM − Starting KM
+                  Total Distance = Ending KM − Starting KM (or Map Pins if blank)
                 </p>
-                {formData.odoStartKm != null && formData.odoEndKm != null && (
+                {hasOdoReading ? (
                   <p className="tabular-nums mt-0.5 text-[#476088]">
-                    ({formData.odoEndKm.toLocaleString('en-IN')} −{' '}
-                    {formData.odoStartKm.toLocaleString('en-IN')} ={' '}
+                    ({formData.odoEndKm!.toLocaleString('en-IN')} −{' '}
+                    {formData.odoStartKm!.toLocaleString('en-IN')} ={' '}
                     {totalDistanceKm} KM)
                   </p>
-                )}
+                ) : formData.distanceKm != null && formData.distanceKm > 0 ? (
+                  <p className="tabular-nums mt-0.5 text-[#476088]">
+                    Using map pin route distance: {formData.distanceKm} KM
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>

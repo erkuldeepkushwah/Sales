@@ -80,6 +80,7 @@ import { ProfileView, ReportsView } from './ReportsAndProfileViews';
 import SelectionModal from './SelectionModal';
 import AppListViews from './AppListViews';
 import GoogleSheetModal from './GoogleSheetModal';
+import ExcelReportCard from './ExcelReportCard';
 import ConfirmDialog from './ConfirmDialog';
 import AuthScreen from './AuthScreen';
 import AdminPanel, { ADMIN_SECTION_TITLES } from './AdminPanel';
@@ -461,6 +462,7 @@ export default function DealerWorkspace() {
   const [selectedSpreadsheetName, setSelectedSpreadsheetName] =
     useLocalStorageState<string>(SPREADSHEET_NAME_STORAGE_KEY, '');
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [excelModalOpen, setExcelModalOpen] = useState(false);
 
   // In-memory OAuth state
   const [googleUser, setGoogleUser] = useState<User | null>(null);
@@ -2249,6 +2251,22 @@ export default function DealerWorkspace() {
                           type="button"
                           onClick={() => {
                             setDrawerOpen(false);
+                            setExcelModalOpen(true);
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-[13.5px] font-semibold text-[#0A2E6E] hover:bg-[#F5F8FD] cursor-pointer"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Download className="w-4.5 h-4.5 text-[#15803D]" />
+                            <span>Download Excel (.xlsx)</span>
+                          </span>
+                          <span className="text-[11px] font-bold text-[#15803D]">
+                            All
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
                             handleSync();
                           }}
                           className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold text-[#0A2E6E] hover:bg-[#F5F8FD] cursor-pointer"
@@ -2362,6 +2380,23 @@ export default function DealerWorkspace() {
                           {(googleToken && selectedSpreadsheetId) || sheetUrl
                             ? 'On'
                             : 'Setup'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setExcelModalOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-[14px] font-semibold text-[#0A2E6E] hover:bg-[#EAF2FF] cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Download className="w-4.5 h-4.5 text-[#15803D]" />
+                          <span>Download Excel (.xlsx)</span>
+                        </span>
+                        <span className="text-[11px] font-bold text-[#15803D]">
+                          .xlsx
                         </span>
                       </button>
 
@@ -2743,6 +2778,63 @@ export default function DealerWorkspace() {
           showToast('Disconnected Apps Script URL.');
         }}
       />
+
+      <AnimatePresence>
+        {excelModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[65] bg-[#0A2E6E]/45 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setExcelModalOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-[#F5F8FD] border border-[#DCE6F5] shadow-2xl overflow-hidden"
+            >
+              <div className="px-4 py-3 bg-white border-b border-[#E6ECF5] flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-extrabold text-[#0A2E6E]">
+                    Excel Report Download
+                  </h3>
+                  <p className="text-[11.5px] text-[#52698E]">
+                    {isAdmin
+                      ? 'All salesmen monthly summary & details (.xlsx)'
+                      : `${activeAuthUser.name} monthly sales report (.xlsx)`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExcelModalOpen(false)}
+                  aria-label="Close Excel download"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#52698E] hover:bg-[#EAF2FF] hover:text-[#0A2E6E] cursor-pointer"
+                >
+                  <X className="w-4.5 h-4.5" />
+                </button>
+              </div>
+              <div className="p-4">
+                <ExcelReportCard
+                  input={{
+                    dealers,
+                    callLogs,
+                    expenses,
+                    salesmen,
+                    viewer: {
+                      name: activeAuthUser.name,
+                      mobile: activeAuthUser.mobile,
+                      isAdmin,
+                    },
+                  }}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ConfirmDialog
         isOpen={Boolean(pendingConfirm)}

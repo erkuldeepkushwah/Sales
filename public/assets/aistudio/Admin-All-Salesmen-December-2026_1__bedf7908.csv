@@ -1,0 +1,32 @@
+,,,,,,,,,,,,,,
+,All salesmen monthly report,,,,,,,,,,,,,
+,Admin Summary,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,Report month,December 2026,,,,,,,,,,,,
+,Change the month in C5; results recalculate from the detail tabs.,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,Salesman,Assigned dealers,Visits,Follow-up leads,Live demos,Orders,New dealer conversions,Order value (₹),Collection (₹),Expenses (₹),Distance (KM),Follow-ups due,Net collection (₹),Order conversion %
+,: NA,1047,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,DEEPAKMAL : DMAL,200,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Demo,0,1,0,0,0,0,₹0.00,₹0.00,₹0.04,5,1,-₹0.04,0.0%
+,HUZEF SHER KHAN : HSKHB,95,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Jaya Vishwakarma : JAYA,188,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,KIRTI MISHRA : KMKB1,166,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Krish Shriwas,0,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,MANJU PATEL : MANJU,241,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Mr Deepak Jain : DEEPAK,456,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Mr. Ashutosh Jain : ASHUTOSH,455,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,Mr. Nitin Jain : NITIN,425,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,NANDANI KUSHWAHA : NANDANI,28,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,NIKITA YADAV : NYNB,272,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,PRATIKSHA SHARMA : SMSB1,33,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,PURSOUTAM FINAL : PVI1,176,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,SHANKAR PRATAP SINGH : SHANKAR,82,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,SUBREEN : SU,281,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,VARSHA : S123,24,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,VISHAL OJHA : VISHAL,180,0,0,0,0,0,₹0.00,₹0.00,₹0.00,0,0,₹0.00,n.a.
+,TOTAL,4349,1,0,0,0,0,₹0.00,₹0.00,₹0.04,5,1,-₹0.04,0.0%
+,,,,,,,,,,,,,,
+,Assigned dealers are an all-time snapshot; other metrics use the selected month. Follow-ups due count scheduled dates.,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,Distance uses end minus start odometer readings. Visit GPS and shop photo are blank where the source has no value.,,,,,,,,,,,,,

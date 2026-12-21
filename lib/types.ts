@@ -123,6 +123,11 @@ export interface ExpenseRecord {
   amount: number;
   expenseDate: string;
   tourRouteName?: string;
+  routeFrom?: string;
+  routeFromGeo?: string;
+  routeTo?: string;
+  routeToGeo?: string;
+  distanceKm?: number | null;
   stateCode?: string;
   odoStartKm?: number | null;
   odoEndKm?: number | null;

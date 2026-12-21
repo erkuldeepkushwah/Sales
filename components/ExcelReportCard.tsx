@@ -32,10 +32,13 @@ export default function ExcelReportCard({ input }: { input: Omit<SalesReportInpu
           Report month
           <input type="month" value={month} onChange={e=>setMonth(e.target.value)} className="block w-full mt-1 rounded-xl border border-[#DCE6F5] bg-[#F5F8FD] px-3 py-2 text-[13px] text-[#0A2E6E]" />
         </label>
-        <button type="button" onClick={download} disabled={busy||!month} className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#15803D] text-white text-[12px] font-bold disabled:opacity-50">
-          <Download className="w-4 h-4"/>{busy?'Preparing…':'Download .xlsx'}
+        <button type="button" onClick={download} disabled={busy||!month} className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-[12px] font-bold disabled:opacity-50 cursor-pointer">
+          <Download className="w-4 h-4"/>{busy?'Preparing…':'Download Excel (.xlsx)'}
         </button>
       </div>
+      <p className="text-[11px] text-[#52698E]">
+        Includes Summary, odometer readings, GPS codes, shop photo URL &amp; fuel bill URL in .xlsx format.
+      </p>
       {error&&<p role="alert" className="text-[12px] text-red-700">{error}</p>}
     </div>
   );

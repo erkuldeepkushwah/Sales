@@ -25,7 +25,8 @@ const num = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
 const reading = (v: unknown) => v==null || v==='' || !Number.isFinite(Number(v)) ? null : Number(v);
 const km = (e: ExpenseRecord) => {
   const a=reading(e.odoStartKm),b=reading(e.odoEndKm);
-  return a!=null&&b!=null&&b>=a ? b-a : 0;
+  if(a!=null&&b!=null&&b>=a) return b-a;
+  return e.distanceKm!=null&&Number.isFinite(Number(e.distanceKm))&&Number(e.distanceKm)>0 ? Number(e.distanceKm) : 0;
 };
 const normalize = (value?: string) => (value||'').trim().toLowerCase().replace(/\s+/g,' ');
 const label = (value?: string) => value?.trim() || 'Unassigned';
@@ -80,7 +81,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
   const canonical=(name?:string)=>viewer.isAdmin?(names.get(normalize(label(name)))||label(name)):viewer.name;
   const title=viewer.isAdmin?'All salesmen monthly report':viewer.name+' monthly report';
   const period=new Date(month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
-  const subtitle=period+' | '+(viewer.isAdmin?'Admin report':'Salesman report');
+  const subtitle=period+' | '+(viewer.isAdmin?'Admin Summary':'Summary');
   const photos:Sheet={name:'Photos',title:'Captured verification photos',subtitle:'Photos stored in the app as image data are included here.',headers:['Photo ID','Record ID','Type','Photo'],widths:[15,22,23,45],rows:[],images:[]};
   const photoRefs=new Map<string,Cell>();
   const photo=(source:string|undefined,id:string,kind:string):Cell=>{
@@ -103,13 +104,17 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     return source.length<=32767?source:'Saved photo is not a supported JPEG/PNG image or URL';
   };
 
-  // Expenses are the authoritative source of tour odometer readings. Visits get
-  // readings only when there is an unambiguous match for salesman, date and route.
+  // Expenses are the authoritative source of tour odometer readings, expense GPS & bill photo.
+  // Match exact salesman+date+route first; if no route match exists, fall back to same salesman+date.
   const tourKey=(name:string,dateValue:string,route?:string)=>normalize(canonical(name))+'|'+day(dateValue)+'|'+normalize(route);
+  const dayKey=(name:string,dateValue:string)=>normalize(canonical(name))+'|'+day(dateValue);
   const tours=new Map<string,ExpenseRecord[]>();
+  const dayTours=new Map<string,ExpenseRecord[]>();
   for(const e of expenses){
     const key=tourKey(e.salesmanName,e.expenseDate,e.tourRouteName);
     const group=tours.get(key)||[];group.push(e);tours.set(key,group);
+    const dKey=dayKey(e.salesmanName,e.expenseDate);
+    const dGroup=dayTours.get(dKey)||[];dGroup.push(e);dayTours.set(dKey,dGroup);
   }
   const routeUrl = (fromVal?: string, toVal?: string): Cell => {
     const o = (fromVal || '').trim();
@@ -122,24 +127,29 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     return { value: url, link: url, style: styles.link };
   };
   const visitRows:Cell[][]=calls.map((c,i)=>{
-    const related=tours.get(tourKey(c.salesmanName,c.visitDate,c.tourRouteName))||[];
+    const exact=tours.get(tourKey(c.salesmanName,c.visitDate,c.tourRouteName))||[];
+    const sameDay=dayTours.get(dayKey(c.salesmanName,c.visitDate))||[];
+    const related=exact.length?exact:sameDay;
     const readings=related.filter(e=>reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null);
-    const e=readings.length===1?readings[0]:related.length===1?related[0]:undefined;
+    const withEvidence=related.filter(e=>Boolean(e.gpsCheckIn||e.odoBillPhoto));
+    const e=readings.length===1?readings[0]:related.length===1?related[0]:withEvidence.length===1?withEvidence[0]:undefined;
     const r=i+6;
     const explicitConverted = c.converted === 'Yes' || c.converted === 'No' ? c.converted : null;
     const convertedValue = explicitConverted ?? (isComplete(c) && isOrder(c) ? 'Yes' : 'No');
     const verificationStatus = c.gpsLocation && c.shopPhoto ? 'Verified' : c.gpsLocation || c.shopPhoto ? 'Partial' : 'Pending';
+    const tourDist = e ? (reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null ? km(e) : (e.distanceKm!=null ? num(e.distanceKm) : null)) : null;
     return [c.callId,date(c.visitDate),canonical(c.salesmanName),c.shopName,c.cityDistrict,c.stateCode||'',c.tourRouteName,c.dealerType,c.visitStatus==='planned'?'Planned':'Completed',c.liveDemoShown,c.callOutcome,
       explicitConverted ? explicitConverted : {value:convertedValue,formula:`IF(AND(I${r}="Completed",OR(M${r}>0,K${r}="Order Booked")),"Yes","No")`},money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),c.paymentMode,c.itemsOrdered,c.dispatchSent||'',date(c.followUpDate),c.nextAction,c.gpsLocation||'',mapLink(c.gpsLocation),photo(c.shopPhoto,c.callId,'Shop photo'),
-      reading(e?.odoStartKm),reading(e?.odoEndKm),e&&reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null?km(e):null,e?.gpsCheckIn||'',photo(e?.odoBillPhoto,e?.expenseId||'','Fuel / bill photo'),c.callNotes||c.remarks||'',
+      reading(e?.odoStartKm),reading(e?.odoEndKm),tourDist,e?.gpsCheckIn||'',photo(e?.odoBillPhoto,e?.expenseId||'','Fuel / bill photo'),c.callNotes||c.remarks||'',
       c.routeFrom||'',c.routeFromGeo||'',c.routeTo||'',c.routeToGeo||'',c.distanceKm!=null?num(c.distanceKm):null,routeUrl(c.routeFromGeo||c.routeFrom,c.routeToGeo||c.routeTo),verificationStatus];
   });
-  const visitSheet:Sheet={name:'Visits',title:'Visit and order details',subtitle:period+' | Includes visit route, geo codes, distance, order, collection, and verification.',headers:['Visit ID','Date','Salesman','Shop','City','State','Route','Dealer type','Visit status','Live demo','Outcome','Converted','Order value (INR)','Collection (INR)','Payment mode','Items ordered','Dispatch','Follow-up date','Next action','Visit GPS / geocode','Map URL','Shop photo URL','Tour odo start (KM)','Tour odo end (KM)','Tour distance (KM)','Expense GPS','Fuel bill photo URL','Notes','Route from','From geo code','Route to','To geo code','Distance (KM)','Route map URL','Verification'],widths:[17,17,31,28,18,13,22,19,17,15,24,15,20,20,18,28,15,20,28,26,36,36,19,19,19,26,36,32,22,22,22,22,15,36,16],rows:visitRows,tableName:'VisitsTable'};
+  const visitSheet:Sheet={name:'Visits',title:'Visit and order details',subtitle:period+' | Includes readings, GPS codes, shop photo URL, fuel bill photo URL, route, and verification.',headers:['Visit ID','Date','Salesman','Shop','City','State','Route','Dealer type','Visit status','Live demo','Outcome','Converted','Order value (INR)','Collection (INR)','Payment mode','Items ordered','Dispatch','Follow-up date','Next action','Visit GPS / geocode','Map URL','Shop photo URL','Tour odo start (KM)','Tour odo end (KM)','Tour distance (KM)','Expense GPS','Fuel bill photo URL','Notes','Route from','From geo code','Route to','To geo code','Distance (KM)','Route map URL','Verification'],widths:[17,17,31,28,18,13,22,19,17,15,24,15,20,20,18,28,15,20,28,26,36,36,19,19,19,26,36,32,22,22,22,22,15,36,16],rows:visitRows,tableName:'VisitsTable'};
   const expenseRows:Cell[][]=expenses.map((e,i)=>{
     const r=i+6,start=reading(e.odoStartKm),end=reading(e.odoEndKm);
-    return [e.expenseId,date(e.expenseDate),canonical(e.salesmanName),e.category,e.tourRouteName||'',e.stateCode||'',money(num(e.amount)),start,end,count(km(e),`IF(OR(H${r}="",I${r}=""),0,MAX(0,I${r}-H${r}))`,styles.number),money(num(e.fuelExpense)),money(num(e.hotelFoodExpense)),e.gpsCheckIn||'',mapLink(e.gpsCheckIn),photo(e.odoBillPhoto,e.expenseId,'Fuel / bill photo'),e.remarks||''];
+    return [e.expenseId,date(e.expenseDate),canonical(e.salesmanName),e.category,e.tourRouteName||'',e.stateCode||'',money(num(e.amount)),start,end,count(km(e),`IF(OR(H${r}="",I${r}=""),IF(U${r}="",0,U${r}),MAX(0,I${r}-H${r}))`,styles.number),money(num(e.fuelExpense)),money(num(e.hotelFoodExpense)),e.gpsCheckIn||'',mapLink(e.gpsCheckIn),photo(e.odoBillPhoto,e.expenseId,'Fuel / bill photo'),e.remarks||'',
+      e.routeFrom||'',e.routeFromGeo||'',e.routeTo||'',e.routeToGeo||'',e.distanceKm!=null?num(e.distanceKm):null,routeUrl(e.routeFromGeo||e.routeFrom,e.routeToGeo||e.routeTo)];
   });
-  const expenseSheet:Sheet={name:'Expenses',title:'Expenses and travel readings',subtitle,headers:['Expense ID','Date','Salesman','Category','Route','State','Amount (INR)','Odo start (KM)','Odo end (KM)','Distance (KM)','Fuel (INR)','Food / hotel (INR)','GPS / geocode','Map URL','Fuel bill photo URL','Remarks'],widths:[17,17,31,23,23,12,20,19,19,19,18,20,27,36,36,32],rows:expenseRows,tableName:'ExpensesTable'};
+  const expenseSheet:Sheet={name:'Expenses',title:'Expenses and travel readings',subtitle:period+' | Includes odometer readings, GPS code, map URL, fuel bill photo URL, and route pins.',headers:['Expense ID','Date','Salesman','Category','Route','State','Amount (INR)','Odo start (KM)','Odo end (KM)','Distance (KM)','Fuel (INR)','Food / hotel (INR)','GPS / geocode','Map URL','Fuel bill photo URL','Remarks','Route from','From geo code','Route to','To geo code','Pin distance (KM)','Route map URL'],widths:[17,17,31,23,23,12,20,19,19,19,18,20,27,36,36,32,22,22,22,22,18,36],rows:expenseRows,tableName:'ExpensesTable'};
   const followupSheet:Sheet={name:'Follow-ups',title:'Follow-up schedule',subtitle:period+' | Scheduled due dates and recorded follow-up status.',headers:['Visit ID','Salesman','Shop','Visit date','Due date','Call outcome','Next action','Status','GPS / geocode','Shop photo URL'],widths:[17,31,28,19,19,24,32,18,27,36],rows:followups.map(c=>[c.callId,canonical(c.salesmanName),c.shopName,date(c.visitDate),date(c.followUpDate),c.callOutcome,c.nextAction,getFollowUpStatus(c),c.gpsLocation||'',photo(c.shopPhoto,c.callId,'Shop photo')]),tableName:'FollowupsTable'};
   const dealerSheet:Sheet={name:'Dealer Counts',title:'Assigned dealer counts',subtitle:'Current dealer master assignments (all dates).',headers:['Salesman','Assigned dealers'],widths:[34,25],rows:Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).map(name=>[name,dealers.filter(d=>canonical(d.salesmanName)===name).length]),tableName:'DealerCountsTable'};
   const dealerVerificationSheet:Sheet={name:'Dealer Verification',title:'Shop / dealer verification',subtitle:'Current dealer master verification. GPS without verification date may be a legacy location.',headers:['Dealer ID','Shop','Salesman','City','State','GPS / geocode','Map URL','Shop photo URL','Verified date','Verification'],widths:[18,28,25,20,12,25,35,35,20,22],rows:dealers.map(d=>[d.dealerId,d.shopName,canonical(d.salesmanName),d.cityDistrict,d.stateCode,d.shopLatLong,mapLink(d.shopLatLong),photo(d.shopPhoto,d.dealerId,'Dealer shop photo'),date(d.verifiedAt),d.verifiedAt&&d.shopPhoto&&d.shopLatLong?'Verified':'Not verified']),tableName:'DealerVerificationTable'};
@@ -148,8 +158,11 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const c=calls.filter(v=>canonical(v.salesmanName)===name&&isComplete(v));
     const e=expenses.filter(v=>canonical(v.salesmanName)===name);
     const f=followups.filter(v=>canonical(v.salesmanName)===name);
+    const pendingF=f.filter(v=>getFollowUpStatus(v)!=='Completed');
     const convert=c.filter(isOrder);
-    return {dealers:dealers.filter(d=>canonical(d.salesmanName)===name).length,visits:c.length,leads:c.filter(isLead).length,demos:c.filter(v=>v.liveDemoShown==='Yes').length,orders:convert.length,newConversions:convert.filter(v=>v.dealerType==='New').length,order:c.reduce((s,v)=>s+num(v.orderValuePreGst),0),collection:c.reduce((s,v)=>s+num(v.paymentCollected),0),expenses:e.reduce((s,v)=>s+num(v.amount),0),distance:e.reduce((s,v)=>s+km(v),0),followups:f.length};
+    const orderBooked=c.filter(v=>v.callOutcome==='Order Booked'||num(v.orderValuePreGst)>0);
+    const distinctShops=new Set(orderBooked.map(v=>normalize(v.shopName)).filter(Boolean)).size;
+    return {dealers:dealers.filter(d=>canonical(d.salesmanName)===name).length,visits:c.length,leads:c.filter(isLead).length,demos:c.filter(v=>v.liveDemoShown==='Yes').length,orders:convert.length,newConversions:convert.filter(v=>v.dealerType==='New').length,order:c.reduce((s,v)=>s+num(v.orderValuePreGst),0),collection:c.reduce((s,v)=>s+num(v.paymentCollected),0),expenses:e.reduce((s,v)=>s+num(v.amount),0),distance:e.reduce((s,v)=>s+km(v),0),followups:f.length,pendingFollowups:pendingF.length,convertedDealers:distinctShops};
   };
   // Use table references so the downloaded workbook also recalculates when users add rows.
   const completed=(nameRef:string)=>`VisitsTable[Salesman],${nameRef},VisitsTable[Visit status],"Completed"`;
@@ -174,19 +187,65 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
       ratio(s.orders,s.visits,`IFERROR(COUNTIFS(${v},VisitsTable[Converted],"Yes")/COUNTIFS(${v}),"n.a.")`)
     ];
   };
-  const headers=['Assigned dealers','Visits','Follow-up leads','Live demos','Orders / converted visits','New dealer conversion visits','Order value (INR)','Collection (INR)','Expenses (INR)','Distance (KM)','Follow-ups due','Net collection (INR)','Order conversion %'];
+  const adminHeaders=['Assigned dealers','Visits','Follow-up leads','Live demos','Orders','New dealer conversions','Order value (₹)','Collection (₹)','Expenses (₹)','Distance (KM)','Follow-ups due','Net collection (₹)','Order conversion %'];
   let summary:Sheet;
   if(viewer.isAdmin){
     Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).forEach((name,i)=>summaryRows.push([name,...formulaCells(name,'A'+(i+6))]));
     const totals=Array.from({length:12},(_,i)=>summaryRows.reduce((sum,row)=>{
       const c=row[i+1];return sum+(typeof c==='object'&&c!==null?num(c.value):num(c));
     },0));
-    const footer:Cell[]=['TOTAL',...totals.map((v,i)=>count(v,`SUM(AdminSummaryTable[${headers[i]}])`,i===6||i===7||i===8||i===11?styles.money:i===9?styles.number:styles.text)),ratio(totals[4],totals[1],'IFERROR(SUM(AdminSummaryTable[Orders / converted visits])/SUM(AdminSummaryTable[Visits]),"n.a.")')];
-    summary={name:'Admin Summary',title,subtitle,headers:['Salesman',...headers],widths:[35,20,15,19,17,22,22,21,21,21,18,19,23,21],rows:summaryRows,tableName:'AdminSummaryTable',footer};
+    const footer:Cell[]=['TOTAL',...totals.map((v,i)=>count(v,`SUM(AdminSummaryTable[${adminHeaders[i]}])`,i===6||i===7||i===8||i===11?styles.money:i===9?styles.number:styles.text)),ratio(totals[4],totals[1],'IFERROR(SUM(AdminSummaryTable[Orders])/SUM(AdminSummaryTable[Visits]),"n.a.")')];
+    summary={
+      name:'Admin Summary',
+      title:'All salesmen monthly report',
+      subtitle:'Admin Summary',
+      metaRows:[{row:3,cells:['Report month',period]}],
+      headers:['Salesman',...adminHeaders],
+      widths:[35,19,14,18,16,15,23,20,20,20,17,17,21,20],
+      rows:summaryRows,
+      tableName:'AdminSummaryTable',
+      footer,
+      notes:[
+        'Assigned dealers are an all-time snapshot; other metrics use the selected month. Follow-ups due count scheduled dates.',
+        'Distance uses end minus start odometer readings (or map pin KM when odometer is blank). Visit GPS, shop photo URL, and fuel bill photo URL are in the detail tabs.'
+      ]
+    };
   }else{
     const nameRef='"'+viewer.name.replace(/"/g,'""')+'"';
-    const cells=formulaCells(viewer.name,nameRef);
-    summary={name:'Summary',title,subtitle,headers:['Metric','Result'],widths:[40,28],rows:headers.map((h,i)=>[h,cells[i]]),tableName:'SalesSummaryTable'};
+    const v=completed(nameRef);
+    const s=stats(viewer.name);
+    const salesmanRows:Cell[][]=[
+      ['Follow-up leads',count(s.leads,`COUNTIFS(${v},VisitsTable[Outcome],"Follow-Up Needed")+COUNTIFS(${v},VisitsTable[Outcome],"Hot Lead / Quote Sent")`,styles.text)],
+      ['Visits',count(s.visits,`COUNTIFS(${v})`,styles.text)],
+      ['Converted visits',count(s.orders,`COUNTIFS(${v},VisitsTable[Converted],"Yes")`,styles.text)],
+      ['Live demos',count(s.demos,`COUNTIFS(${v},VisitsTable[Live demo],"Yes")`,styles.text)],
+      ['Orders',count(s.orders,`COUNTIFS(${v},VisitsTable[Converted],"Yes")`,styles.text)],
+      ['Order value (₹)',count(s.order,visitSum('Order value (INR)',nameRef),styles.money)],
+      ['Collection (₹)',count(s.collection,visitSum('Collection (INR)',nameRef),styles.money)],
+      ['Expenses (₹)',count(s.expenses,expenseSum('Amount (INR)',nameRef),styles.money)],
+      ['Distance (KM)',count(s.distance,expenseSum('Distance (KM)',nameRef),styles.number)],
+      ['Net collection after expenses (₹)',count(s.collection-s.expenses,`${visitSum('Collection (INR)',nameRef)}-${expenseSum('Amount (INR)',nameRef)}`,styles.money)],
+      ['Pending follow-ups',count(s.pendingFollowups,`COUNTIFS(FollowupsTable[Salesman],${nameRef},FollowupsTable[Status],"<>Completed")`,styles.text)],
+      ['Converted dealers',s.convertedDealers],
+      ['Dealer conversion rate',ratio(s.convertedDealers,s.dealers,s.dealers?`${s.convertedDealers}/${s.dealers}`:'"n.a."')],
+    ];
+    summary={
+      name:'Summary',
+      title,
+      subtitle:'Summary',
+      metaRows:[
+        {row:3,cells:['Salesman',viewer.name]},
+        {row:4,cells:['Month',period]},
+      ],
+      headers:['Metric','Result'],
+      widths:[40,28],
+      rows:salesmanRows,
+      tableName:'SalesSummaryTable',
+      notes:[
+        'Converted dealers counts distinct shops with an Order Booked visit. Enter follow-up Visit ID to pull visit details.',
+        'Readings (odometer start/end, KM), GPS codes, shop photo URLs, and fuel bill photo URLs are included in the Visits, Expenses, Follow-ups, and Dealer Verification tabs.'
+      ]
+    };
   }
   return writeXlsx([summary,visitSheet,expenseSheet,followupSheet,dealerSheet,dealerVerificationSheet,...(photos.rows.length?[photos]:[])]);
 }
