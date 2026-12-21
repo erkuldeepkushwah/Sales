@@ -385,6 +385,7 @@ export default function AdminPanel({
           callLogs={callLogs}
           expenses={expenses}
           targets={targets}
+          salesmen={salesmen}
           onNotify={onNotify}
         />
       )}
