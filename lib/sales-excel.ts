@@ -182,6 +182,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
         distance:selected.reduce((sum,e)=>sum+km(e),0)
       }:null;
     };
+    const imageLink=(value?:string):Cell=>value&&/^https?:\\/\\//i.test(value)?{value,link:value,style:styles.link}:value||'';
     const visitRows:Cell[][]=calls.map(c=>{
       const shopKey=normalize(c.shopName);
       const explicit=c.converted==='Yes'||c.converted==='No'?c.converted:null;
@@ -192,8 +193,8 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
         c.callId,date(c.visitDate),c.shopName,c.cityDistrict,c.tourRouteName||'',
         c.distanceKm!=null?num(c.distanceKm):(tour?.distance||0),date(c.followUpDate),converted,
         c.liveDemoShown||'',c.callOutcome||'',money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),
-        c.gpsLocation||'',mapLink(c.gpsLocation),c.shopPhoto||'',
-        tour?.start??'',tour?.end??'',tour?.gps||'',mapLink(tour?.gps),tour?.bill||'',
+        c.gpsLocation||'',mapLink(c.gpsLocation),imageLink(c.shopPhoto),
+        tour?.start??'',tour?.end??'',tour?.gps||'',mapLink(tour?.gps),imageLink(tour?.bill),
         c.routeFrom||'',c.routeFromGeo||'',c.routeTo||'',c.routeToGeo||'',routeUrl(c.routeFromGeo||c.routeFrom,c.routeToGeo||c.routeTo)
       ];
     });
@@ -201,12 +202,12 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
       e.expenseId,date(e.expenseDate),e.category,money(num(e.amount)),
       {value:km(e),style:styles.number},e.tourRouteName||e.remarks||'',
       reading(e.odoStartKm)??'',reading(e.odoEndKm)??'',e.gpsCheckIn||'',mapLink(e.gpsCheckIn),
-      e.odoBillPhoto||'',e.routeFrom||'',e.routeFromGeo||'',e.routeTo||'',e.routeToGeo||'',
+      imageLink(e.odoBillPhoto),e.routeFrom||'',e.routeFromGeo||'',e.routeTo||'',e.routeToGeo||'',
       routeUrl(e.routeFromGeo||e.routeFrom,e.routeToGeo||e.routeTo)
     ]);
     const followupRows:Cell[][]=followups.map(f=>[
       f.callId,date(f.visitDate),f.shopName,f.callOutcome||'',date(f.followUpDate),f.nextAction||'',getFollowUpStatus(f),
-      f.gpsLocation||'',mapLink(f.gpsLocation),f.shopPhoto||''
+      f.gpsLocation||'',mapLink(f.gpsLocation),imageLink(f.shopPhoto)
     ]);
     const totalOrder=completedCalls.reduce((sum,v)=>sum+num(v.orderValuePreGst),0);
     const totalCollection=completedCalls.reduce((sum,v)=>sum+num(v.paymentCollected),0);
