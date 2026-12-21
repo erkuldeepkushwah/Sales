@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import Image from 'next/image';
 import {
   ArrowLeft,
   ChevronRight,
@@ -214,11 +215,15 @@ export default function AdminPanel({
               Monitor sales, expenses, dealers, visits &amp; orders in one place
             </p>
           </div>
-          <div
-            aria-hidden="true"
-            className="relative z-10 w-[76px] h-[76px] rounded-2xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-inner"
-          >
-            <ShieldCheck className="w-10 h-10 text-white stroke-[1.9]" />
+          <div className="relative z-10 w-[76px] h-[76px] rounded-full overflow-hidden ring-2 ring-white/45 shadow-lg shrink-0 bg-[#00409D]">
+            <Image
+              src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+              alt="Tech Exchange Indore Bhopal"
+              width={76}
+              height={76}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
           {/* Soft decorative rings */}
           <div

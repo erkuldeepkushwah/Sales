@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import {
   ArrowLeft,
   BarChart3,
@@ -1111,7 +1112,7 @@ export default function DealerWorkspace() {
 
   const handleShareRecord = async (record: CallLogRecord) => {
     const text = [
-      `Field Sales Visit — ${record.shopName}`,
+      `Tech Exchange Visit — ${record.shopName}`,
       `Date: ${formatReadableDate(record.visitDate)}`,
       `Salesman: ${record.salesmanName}`,
       `Route: ${record.tourRouteName || '-'}`,
@@ -1564,11 +1565,26 @@ export default function DealerWorkspace() {
   if (!isHydrated || !authReady) {
     return (
       <div className="min-h-dvh w-full bg-[#EEF3FA] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E88F5] to-[#064CC9] text-white flex items-center justify-center shadow-md">
-            <Store className="w-7 h-7" />
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-20 h-20 rounded-full overflow-hidden shadow-lg ring-2 ring-[#00409D]/15 bg-[#00409D]">
+            <Image
+              src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+              alt="Tech Exchange Indore Bhopal"
+              width={80}
+              height={80}
+              priority
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
-          <p className="text-[15px] font-bold text-[#0A2E6E]">Field Sales</p>
+          <div>
+            <p className="text-[16px] font-extrabold text-[#0A2E6E] uppercase tracking-tight">
+              Tech Exchange
+            </p>
+            <p className="text-[11.5px] font-semibold text-[#476088]">
+              Indore Bhopal
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -1625,12 +1641,15 @@ export default function DealerWorkspace() {
             </button>
 
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0B6EF3] to-[#0752D8] text-white flex items-center justify-center shadow-xs shrink-0">
-                {isAdmin ? (
-                  <ShieldCheck className="w-4.5 h-4.5" />
-                ) : (
-                  <Store className="w-4.5 h-4.5" />
-                )}
+              <div className="w-9 h-9 rounded-full overflow-hidden shadow-xs shrink-0 bg-[#00409D] ring-1 ring-[#00409D]/15">
+                <Image
+                  src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+                  alt="Tech Exchange"
+                  width={36}
+                  height={36}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <h1 className="text-[17px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
                 {isAdmin
@@ -1649,7 +1668,7 @@ export default function DealerWorkspace() {
                   ? 'Admin'
                   : activeTab === 'profile'
                   ? 'Profile'
-                  : 'Field Sales'}
+                  : 'Tech Exchange'}
               </h1>
             </div>
 
@@ -2121,21 +2140,24 @@ export default function DealerWorkspace() {
                   className="w-[286px] h-full bg-white shadow-2xl flex flex-col"
                 >
                   <div className="px-5 py-4 bg-gradient-to-r from-[#064CC9] to-[#1E88F5] text-white flex items-center justify-between shrink-0">
-                    <div className="flex items-center gap-2.5">
-                      {isAdmin ? (
-                        <ShieldCheck className="w-6 h-6" />
-                      ) : (
-                        <Store className="w-6 h-6" />
-                      )}
-                      <div>
-                        <span className="block text-[16.5px] font-extrabold leading-tight">
-                          {isAdmin ? 'Admin Panel' : 'Field Sales'}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-full overflow-hidden ring-2 ring-white/40 bg-[#00409D] shrink-0 shadow-sm">
+                        <Image
+                          src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+                          alt="Tech Exchange"
+                          width={44}
+                          height={44}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-[15.5px] font-extrabold leading-tight uppercase tracking-tight truncate">
+                          Tech Exchange
                         </span>
-                        {isAdmin && (
-                          <span className="block text-[11px] text-white/80 font-medium">
-                            {activeAuthUser.name}
-                          </span>
-                        )}
+                        <span className="block text-[11px] text-white/85 font-medium truncate">
+                          {isAdmin ? `Admin Panel · ${activeAuthUser.name}` : 'Indore Bhopal'}
+                        </span>
                       </div>
                     </div>
                     <button

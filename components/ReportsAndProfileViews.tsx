@@ -109,7 +109,7 @@ export function ReportsView({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[12px] font-medium text-white/80">
-              Field Sales Overview
+              Tech Exchange Overview
             </p>
             <h2 className="text-[20px] font-bold">Reports &amp; Summary</h2>
           </div>
@@ -409,7 +409,7 @@ export function ProfileView({
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-bold truncate">
-            {userName || 'Field Sales Executive'}{isAdmin ? ' · Admin' : ''}
+            {userName || 'Tech Exchange Executive'}{isAdmin ? ' · Admin' : ''}
           </h2>
           <p className="text-[12.5px] text-white/85 truncate tabular-nums">
             {userMobile ? `+91 ${userMobile}` : googleUserEmail || 'Local workspace active'}
@@ -585,7 +585,7 @@ export function ProfileView({
 
       <p className="text-center text-[11.5px] text-[#7A8FA8] flex items-center justify-center gap-1.5">
         <Calendar className="w-3.5 h-3.5" />
-        <span>Field Sales Workspace</span>
+        <span>Tech Exchange · Indore Bhopal</span>
       </p>
     </div>
   );

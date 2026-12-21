@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import {
   Check,
   ClipboardCheck,
@@ -89,14 +90,25 @@ export default function AuthScreen({
         <div className="relative z-10 flex-1 flex flex-col justify-center px-7 pt-10 pb-6">
           {/* Brand Header */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E88F5] to-[#064CC9] text-white flex items-center justify-center shadow-md mb-2.5">
-              <Store className="w-7 h-7 stroke-[2.1]" />
+            <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg ring-2 ring-[#00409D]/15 mb-3 shrink-0 bg-[#00409D]">
+              <Image
+                src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+                alt="Tech Exchange Indore Bhopal logo"
+                width={96}
+                height={96}
+                priority
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
             </div>
-            <h1 className="text-[28px] font-extrabold text-[#0A2E6E] tracking-[-0.025em] leading-tight">
-              Field Sales
+            <h1 className="text-[26px] font-extrabold text-[#0A2E6E] tracking-[-0.025em] leading-tight uppercase">
+              Tech Exchange
             </h1>
-            <p className="text-[13.5px] font-medium text-[#476088] mt-0.5">
-              Sales &amp; Visit Management
+            <p className="text-[12.5px] font-bold text-[#00409D] tracking-wide uppercase mt-0.5">
+              Indore Bhopal
+            </p>
+            <p className="text-[12px] font-medium text-[#476088] mt-0.5">
+              Past, Present and Future
             </p>
           </div>
 
