@@ -20,7 +20,7 @@ export interface Sheet {
   images?: { row: number; bytes: Uint8Array; extension: 'jpg' | 'png' }[];
   titleRow?: number; subtitleRow?: number; headerRow?: number; firstColumn?: number; freezeRows?: number; freezeColumns?: number; noteStartRow?: number; titleHeight?: number; subtitleHeight?: number; headerHeight?: number; metaHeight?: number;
 }
-export const styles = { text: 0, title: 1, subtitle: 2, header: 3, date: 4, money: 5, percent: 6, link: 7, number: 8 };
+export const styles = { text: 0, title: 1, subtitle: 2, header: 3, date: 4, money: 5, percent: 6, link: 7, number: 8, metaValue: 9 };
 const enc = new TextEncoder();
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -68,11 +68,11 @@ function zip(files: Map<string, Uint8Array>): Uint8Array<ArrayBuffer> {
 
 const stylesheet = `<styleSheet xmlns="${ns}">
 <numFmts count="3"><numFmt numFmtId="164" formatCode="dd mmm yyyy"/><numFmt numFmtId="165" formatCode="&quot;₹&quot;#,##0.00"/><numFmt numFmtId="166" formatCode="#,##0.00"/></numFmts>
-<fonts count="4"><font><sz val="10"/><color rgb="FF17324D"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF0A2E6E"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A2E6E"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fonts count="4"><font><sz val="10"/><color rgb="FF17324D"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0A2E6E"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A2E6E"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="9">
+<cellXfs count="10">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
@@ -82,7 +82,7 @@ const stylesheet = `<styleSheet xmlns="${ns}">
 <xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
-</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>\n</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 <tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>`;
 
