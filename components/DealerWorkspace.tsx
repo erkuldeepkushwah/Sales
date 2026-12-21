@@ -80,6 +80,8 @@ import ExpenseWizardForm from './ExpenseWizardForm';
 import { ProfileView, ReportsView } from './ReportsAndProfileViews';
 import SelectionModal from './SelectionModal';
 import AppListViews from './AppListViews';
+import ProductsCatalogView from './ProductsCatalogView';
+import type { CatalogProduct } from '@/lib/products-catalog';
 import GoogleSheetModal from './GoogleSheetModal';
 import ExcelReportCard from './ExcelReportCard';
 import ConfirmDialog from './ConfirmDialog';
@@ -1168,6 +1170,7 @@ export default function DealerWorkspace() {
       | 'visits-completed'
       | 'verification'
       | 'product'
+      | 'products'
       | 'order'
       | 'outcome'
       | 'expense'
@@ -1180,6 +1183,12 @@ export default function DealerWorkspace() {
     setProductEntryOpen(false);
     setQuickFollowUp(false);
 
+    if (action === 'products') {
+      setActiveTab('products');
+      setHubTheme('product');
+      setMobileScreen('list');
+      return;
+    }
     if (action === 'product') {
       startQuickCall('order', true);
       setHubTheme('product');
@@ -1258,6 +1267,33 @@ export default function DealerWorkspace() {
       setHubTheme('order');
     }
     setMobileScreen('form');
+  };
+
+  const handleAddCatalogProductToOrder = (product: CatalogProduct) => {
+    const blank = applyLoggedInSalesman(createBlankCallLog('completed'));
+    const newItem = {
+      id: `item-${product.id}`,
+      name: product.shortName,
+      unit: product.unit,
+      qty: 1,
+      price: product.price,
+    };
+    setQuickFollowUp(false);
+    setCallForm({
+      ...blank,
+      callOutcome: 'Order Booked',
+      orderItems: [newItem],
+      itemsOrdered: `${product.shortName} (1 ${product.unit})`,
+      orderValuePreGst: product.price,
+    });
+    setCallStateCode('');
+    setEditingCallId(null);
+    setQuickSheetOpen(false);
+    setDrawerOpen(false);
+    setHubTheme('order');
+    openVisitSection('order', true);
+    setMobileScreen('form');
+    showToast(`Added ${product.shortName} to order.`);
   };
 
   const handleSelectDealer = (dealer: DealerRecord) => {
@@ -1655,11 +1691,15 @@ export default function DealerWorkspace() {
                 {isAdmin
                   ? activeTab === 'dealers'
                     ? 'Dealer Management'
+                    : activeTab === 'products'
+                    ? 'Products'
                     : activeTab === 'profile'
                     ? 'My Profile'
                     : ADMIN_SECTION_TITLES[adminSection]
                   : activeTab === 'dealers'
                   ? 'Shop / Dealers'
+                  : activeTab === 'products'
+                  ? 'Products'
                   : activeTab === 'visits'
                   ? 'Visits'
                   : activeTab === 'reports'
@@ -1890,6 +1930,12 @@ export default function DealerWorkspace() {
             />
           )}
 
+          {activeTab === 'products' && (
+            <ProductsCatalogView
+              onAddToOrder={handleAddCatalogProductToOrder}
+            />
+          )}
+
           {activeTab === 'reports' && (
             <ReportsView
               dealers={dealers}
@@ -2091,7 +2137,7 @@ export default function DealerWorkspace() {
                       {[
                         { id: 'followup', label: 'Follow-up', icon: Calendar, onClick: () => startQuickCall('outcome') },
                         { id: 'visit', label: 'Visit', icon: MapPin, onClick: () => startAction('visit') },
-                        { id: 'product', label: 'Product', icon: Package, onClick: () => startQuickCall('order', true) },
+                        { id: 'products', label: 'Products Catalog', icon: Package, onClick: () => startAction('products') },
                         { id: 'expense', label: 'Expenses', icon: IndianRupee, onClick: () => startAction('expense') },
                         { id: 'new-dealer', label: 'New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
                         { id: 'order', label: 'Order & Payment', icon: ShoppingCart, onClick: () => startQuickCall('order') },
@@ -2203,6 +2249,18 @@ export default function DealerWorkspace() {
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          onClick={() => startAction('products')}
+                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                            activeTab === 'products'
+                              ? 'bg-[#EAF2FF] text-[#0B6EF3]'
+                              : 'text-[#0A2E6E] hover:bg-[#F5F8FD]'
+                          }`}
+                        >
+                          <Package className="w-4.5 h-4.5 text-[#0B6EF3] shrink-0" />
+                          <span>Products Catalog</span>
+                        </button>
                       </>)}
                       </div>
 
@@ -2365,6 +2423,7 @@ export default function DealerWorkspace() {
                     <div className="p-3 space-y-1 flex-1 overflow-y-auto">
                       {[
                         { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
+                        { label: 'Products Catalog', icon: Package, onClick: () => startAction('products') },
                         { label: 'Visits', icon: MapPin, onClick: () => startAction('visits') },
                         { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startQuickCall('order') },
                         { label: 'Follow-up', icon: Calendar, onClick: () => startQuickCall('outcome') },

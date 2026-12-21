@@ -44,6 +44,7 @@ interface FieldSalesHomeProps {
       | 'visits-completed'
       | 'verification'
       | 'product'
+      | 'products'
       | 'order'
       | 'outcome'
       | 'expense'
@@ -65,6 +66,7 @@ const HUB_THEMES: Record<
       | 'visit'
       | 'verification'
       | 'product'
+      | 'products'
       | 'order'
       | 'outcome'
       | 'expense';
@@ -93,10 +95,10 @@ const HUB_THEMES: Record<
   },
   product: {
     pill: 'Product',
-    title: 'Products & Order Items',
-    subtitle: 'Add products, qty & pricing directly into an order',
+    title: 'Products & Catalog',
+    subtitle: 'Browse CP PLUS CCTV kits, prices & specs',
     image: '/images/banner_order_payment.jpg',
-    primaryAction: 'product',
+    primaryAction: 'products',
   },
   order: {
     pill: 'Order',
@@ -415,6 +417,7 @@ export default function FieldSalesHome({
         | 'visits-completed'
         | 'verification'
         | 'product'
+        | 'products'
         | 'order'
         | 'outcome'
         | 'expense'
@@ -486,23 +489,23 @@ export default function FieldSalesHome({
     } else if (hubTheme === 'product') {
       items.push(
         {
+          id: 'products',
+          title: 'Browse Products Catalog',
+          subtitle: 'Photos, prices, specs & CP PLUS kits',
+          icon: ShoppingCart,
+          featured: true,
+        },
+        {
           id: 'product',
           title: 'Add Product Entry',
           subtitle: 'Pick items, quantity & unit price',
           icon: ClipboardList,
-          featured: true,
         },
         {
           id: 'order',
           title: 'Order & Payment',
           subtitle: 'Add order, payment & dispatch',
-          icon: ShoppingCart,
-        },
-        {
-          id: 'outcome',
-          title: 'Visit Outcome & Follow-up',
-          subtitle: 'Add outcome, next action & remarks',
-          icon: Calendar,
+          icon: IndianRupee,
         },
         {
           id: 'reports',
@@ -754,22 +757,30 @@ export default function FieldSalesHome({
 
       {/* Direct Access Tiles for Remaining Workflows */}
       <div className="mt-4 pt-3 border-t border-[#E6ECF5]">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => onStartAction('products')}
+            className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#EAF2FF] hover:bg-[#DCEBFF] border border-[#CBE0FF] flex items-center justify-center gap-1.5 text-[12px] font-bold text-[#0A2E6E] transition-colors cursor-pointer"
+          >
+            <ShoppingCart className="w-3.5 h-3.5 text-[#0B6EF3] shrink-0" />
+            <span className="truncate">Products</span>
+          </button>
           <button
             type="button"
             onClick={() => onStartAction('verification')}
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#E1E8F3] flex items-center gap-2 text-[12.5px] font-semibold text-[#0A2E6E] transition-colors cursor-pointer"
+            className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#E1E8F3] flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#0A2E6E] transition-colors cursor-pointer"
           >
-            <Camera className="w-4 h-4 text-[#0B6EF3] shrink-0" />
-            <span className="truncate">Verify Visit</span>
+            <Camera className="w-3.5 h-3.5 text-[#0B6EF3] shrink-0" />
+            <span className="truncate">Verify</span>
           </button>
           <button
             type="button"
             onClick={() => onStartAction('outcome')}
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#E1E8F3] flex items-center gap-2 text-[12.5px] font-semibold text-[#0A2E6E] transition-colors cursor-pointer"
+            className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#E1E8F3] flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#0A2E6E] transition-colors cursor-pointer"
           >
-            <ClipboardList className="w-4 h-4 text-[#0B6EF3] shrink-0" />
-            <span className="truncate">Log Outcome</span>
+            <ClipboardList className="w-3.5 h-3.5 text-[#0B6EF3] shrink-0" />
+            <span className="truncate">Outcome</span>
           </button>
         </div>
       </div>
