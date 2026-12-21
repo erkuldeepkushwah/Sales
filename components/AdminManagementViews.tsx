@@ -615,11 +615,12 @@ export function AdminTargetsView({
 }
 
 export function AdminDownloadReportsView({
-  dealers, callLogs, expenses, targets, onNotify,
+  dealers, callLogs, expenses, salesmen, targets, onNotify,
 }: {
   dealers: DealerRecord[];
   callLogs: CallLogRecord[];
   expenses: ExpenseRecord[];
+  salesmen: string[];
   targets: SalesTargetMap;
   onNotify: (msg: string) => void;
 }) {
@@ -633,8 +634,9 @@ export function AdminDownloadReportsView({
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-r from-[#064CC9] to-[#1E88F5] p-4 text-white">
         <h3 className="text-[18px] font-extrabold">Download Reports</h3>
-        <p className="text-[12.5px] text-white/85 mt-0.5">Download each report as a PDF</p>
+        <p className="text-[12.5px] text-white/85 mt-0.5">Download monthly Excel or individual PDF reports</p>
       </div>
+      <ExcelReportCard input={{ dealers, callLogs, expenses, salesmen, viewer: { name: 'Admin', isAdmin: true } }} />
       {items.map(item => (
         <button
           key={item.kind}
