@@ -116,9 +116,9 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(String(data).slice(0,32767))}</t></is></c>`;
     };
     const row=(r:number,cells:Cell[],style=0,height=18)=>`<row r="${r}" ht="${height}" customHeight="1">${cells.map((v,c)=>cell(v,r,c,style)).join('')}</row>`;
-    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,Array.from({length:firstColumn-1},()=>'' ).concat(m.cells),0,sheet.metaHeight??20));
+    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,Array.from({length:firstColumn-1},()=>'' ).concat(m.cells as string[]),0,sheet.metaHeight??20));
     const noteStart=sheet.noteStartRow??(endRow+(sheet.footer?2:1));
-    const noteRows=(sheet.notes||[]).map((note,i)=>row(noteStart+i,Array.from({length:firstColumn-1},()=>'' ).concat([note]),2,22));
+    const noteRows=(sheet.notes||[]).map((note,i)=>row(noteStart+i,[...Array.from({length:firstColumn-1},()=>'' as Cell), note],2,22));
     const lastRow=noteRows.length?noteStart+noteRows.length-1:endRow+(sheet.footer?1:0);
     const noteMerges=(sheet.notes||[]).map((_,i)=>`<mergeCell ref="${first}${noteStart+i}:${last}${noteStart+i}"/>`);
     const titleCells=Array.from({length:firstColumn-1},()=>'' ).concat([sheet.title]);
