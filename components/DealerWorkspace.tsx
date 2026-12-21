@@ -1716,6 +1716,7 @@ export default function DealerWorkspace() {
               onSyncNow={handleSync}
               onOpenSheetModal={() => setSheetModalOpen(true)}
               onOpenExpense={() => startAction('expense')}
+              excelReport={{dealers, callLogs, expenses, salesmen, viewer: { name: activeAuthUser.name, mobile: activeAuthUser.mobile, isAdmin }}}
               onLogout={handleLogout}
               onOpenDealerForm={() => {
                 setDealerForm(createBlankDealer());
@@ -2621,3 +2622,4 @@ function NavTabButton({
     </button>
   );
 }
+

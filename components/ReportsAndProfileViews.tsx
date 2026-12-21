@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { CallLogRecord, DealerRecord, ExpenseRecord } from '@/lib/types';
 import { formatINR, formatReadableDate } from '@/lib/seed-data';
+import ExcelReportCard from './ExcelReportCard';
+import type { SalesReportInput } from '@/lib/sales-excel';
 
 export function ReportsView({
   dealers,
@@ -375,6 +377,7 @@ export function ProfileView({
   syncing,
   onSyncNow,
   onOpenSheetModal,
+  excelReport,
   onOpenExpense,
   onOpenDealerForm,
   onLogout,
@@ -392,6 +395,7 @@ export function ProfileView({
   syncing: boolean;
   onSyncNow: () => void;
   onOpenSheetModal: () => void;
+  excelReport: Omit<SalesReportInput, 'month'>;
   onOpenExpense: () => void;
   onOpenDealerForm: () => void;
   onLogout?: () => void;
@@ -481,6 +485,8 @@ export function ProfileView({
           </div>
           <ChevronRight className="w-5 h-5 text-[#52698E]" />
         </button>
+
+        <ExcelReportCard input={excelReport} />
 
         <button
           type="button"
@@ -584,3 +590,4 @@ export function ProfileView({
     </div>
   );
 }
+

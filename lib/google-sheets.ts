@@ -266,10 +266,11 @@ function mapRawCall(row: Record<string, unknown>): CallLogRecord {
     paymentMode: String(
       row.Payment_Mode ?? row.paymentMode ?? ''
     ) as CallLogRecord['paymentMode'],
-    followUpDate: String(row.Follow_Up_Date ?? row.followUpDate ?? ''),
+    followUpDate: String(row.Follow_Up_Date ?? row.Next_Followup_Date ?? row.followUpDate ?? ''),
     callNotes: String(row.Comments ?? row.callNotes ?? ''),
     nextAction: String(row.Next_Action ?? row.nextAction ?? ''),
-    gpsLocation: String(row.Geo_Location ?? row.gpsLocation ?? ''),
+    gpsLocation: String(row.Geo_Location ?? row.GPS_Location ?? row.gpsLocation ?? ''),
+    shopPhoto: String(row.Shop_Photo ?? row.shopPhoto ?? ''),
     remarks: String(row.Remarks ?? row.remarks ?? ''),
     dispatchSent: String(row.Dispatch_Sent ?? row.dispatchSent ?? ''),
     createdAt: String(row.Created_At ?? row.createdAt ?? new Date().toISOString()),
@@ -284,7 +285,7 @@ function mapRawExpense(row: Record<string, unknown>): ExpenseRecord {
     category: String(
       row.Expense_Category ?? row.category ?? ''
     ) as ExpenseRecord['category'],
-    amount: Number(row.Amount ?? row.amount ?? 0),
+    amount: Number(row.Amount ?? row.Daily_Total_Expense ?? row.amount ?? 0),
     expenseDate: String(row.Expense_Date ?? row.expenseDate ?? ''),
     tourRouteName: String(row.Tour_Route_Name ?? row.tourRouteName ?? ''),
     stateCode: String(row.State_Code ?? row.stateCode ?? ''),
@@ -293,6 +294,7 @@ function mapRawExpense(row: Record<string, unknown>): ExpenseRecord {
     fuelExpense: Number(row.Fuel_Expense ?? row.fuelExpense ?? 0),
     hotelFoodExpense: Number(row.Hotel_Food_Expense ?? row.hotelFoodExpense ?? 0),
     gpsCheckIn: String(row.GPS_CheckIn ?? row.gpsCheckIn ?? ''),
+    odoBillPhoto: String(row.Odo_Bill_Photo ?? row.odoBillPhoto ?? ''),
     remarks: String(row.Remarks ?? row.remarks ?? ''),
     createdAt: String(row.Created_At ?? row.createdAt ?? new Date().toISOString()),
   };
@@ -343,3 +345,4 @@ export async function postToGoogleSheet(
     throw new Error(`Sheet write failed (${res.status})`);
   }
 }
+

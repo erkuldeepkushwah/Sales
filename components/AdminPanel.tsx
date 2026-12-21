@@ -388,6 +388,7 @@ export default function AdminPanel({
           syncing={syncing}
           onSyncNow={onSyncNow}
           onOpenSheetModal={onOpenSheetModal}
+          excelReport={{ dealers, callLogs, expenses, salesmen, viewer: { name: 'Admin', isAdmin: true } }}
           onOpenNotifications={onOpenNotifications}
           onOpenDownloadReports={() => onChangeSection('download-reports')}
         />
@@ -395,3 +396,4 @@ export default function AdminPanel({
     </div>
   );
 }
+

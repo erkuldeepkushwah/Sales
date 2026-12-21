@@ -1,0 +1,187 @@
+import type { CallLogRecord, DealerRecord, ExpenseRecord } from './types';
+import { writeXlsx, styles, type Cell, type Sheet } from './xlsx-writer';
+
+export interface SalesReportInput {
+  dealers: DealerRecord[];
+  callLogs: CallLogRecord[];
+  expenses: ExpenseRecord[];
+  salesmen?: string[];
+  month: string;
+  viewer: { name: string; mobile?: string; isAdmin: boolean };
+}
+const day = (value?: string) => {
+  if (!value) return '';
+  const iso=value.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (iso) return iso;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0,10);
+};
+const serial = (value?: string): number | null => {
+  const d=day(value);
+  return d && d!=='1970-01-01' ? Date.parse(d+'T00:00:00Z')/86400000+25569 : null;
+};
+const num = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
+const reading = (v: unknown) => v==null || v==='' || !Number.isFinite(Number(v)) ? null : Number(v);
+const km = (e: ExpenseRecord) => {
+  const a=reading(e.odoStartKm),b=reading(e.odoEndKm);
+  return a!=null&&b!=null&&b>=a ? b-a : 0;
+};
+const normalize = (value?: string) => (value||'').trim().toLowerCase().replace(/\s+/g,' ');
+const label = (value?: string) => value?.trim() || 'Unassigned';
+const phone = (value?: string) => (value||'').replace(/\D/g,'').slice(-10);
+const money = (value:number): Cell => ({value,style:styles.money});
+const date = (value?:string):Cell=>({value:serial(value),style:styles.date});
+const count = (value:number,formula:string,style=styles.text):Cell=>({value,formula,style});
+const ratio = (a:number,b:number,formula:string):Cell=>({value:b?a/b:'n.a.',formula,style:styles.percent});
+const isOrder = (c:CallLogRecord) => num(c.orderValuePreGst)>0 || c.callOutcome==='Order Booked';
+const isLead = (c:CallLogRecord) => c.callOutcome==='Follow-Up Needed'||c.callOutcome==='Hot Lead / Quote Sent';
+const isComplete = (c:CallLogRecord) => c.visitStatus!=='planned';
+const validDue = (c:CallLogRecord) => !!serial(c.followUpDate);
+function metadata(value?:string):Record<string,unknown>{
+  try{const parsed=JSON.parse(value||'');return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};}catch{return {};}
+}
+const field=(data:Record<string,unknown>,key:string)=>typeof data[key]==='string'?data[key] as string:undefined;
+const mapLink = (coords?:string):Cell => {
+  if (!coords?.trim()) return '';
+  const values=coords.split(',').map(v=>Number(v.trim()));
+  if(values.length!==2||!values.every(Number.isFinite)||Math.abs(values[0])>90||Math.abs(values[1])>180)return '';
+  const url='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(values.join(','));
+  return {value:url,link:url,style:styles.link};
+};
+
+export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>{
+  const {viewer,month}=input;
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new Error('Select a valid month.');
+  if(!viewer.isAdmin&&!viewer.name.trim())throw new Error('Salesman profile not available.');
+  const own=(record:{salesmanName:string;salesmanMobile?:string})=>{
+    if(viewer.isAdmin)return true;
+    const known=phone(record.salesmanMobile),mine=phone(viewer.mobile);
+    return known&&mine ? known===mine : normalize(record.salesmanName)===normalize(viewer.name);
+  };
+  const inMonth=(value?:string)=>day(value).startsWith(month+'-');
+  const dealers=input.dealers.filter(own);
+  const allCalls=input.callLogs.filter(own).map(c=>{
+    const extra=metadata(c.remarks);
+    return {...c,gpsLocation:c.gpsLocation||field(extra,'GPS_Location')||field(extra,'Geo_Location')||'',shopPhoto:c.shopPhoto||field(extra,'Shop_Photo')};
+  });
+  const allExpenses=input.expenses.filter(own).map(e=>{
+    const extra=metadata(e.remarks);
+    return {...e,odoStartKm:reading(e.odoStartKm)??reading(extra.Odo_Start_KM),odoEndKm:reading(e.odoEndKm)??reading(extra.Odo_End_KM),gpsCheckIn:e.gpsCheckIn||field(extra,'GPS_CheckIn'),odoBillPhoto:e.odoBillPhoto||field(extra,'Odo_Bill_Photo')};
+  });
+  const calls=allCalls.filter(c=>inMonth(c.visitDate));
+  // The follow-up report uses the due month, including appointments from earlier visits.
+  const followups=allCalls.filter(c=>validDue(c)&&inMonth(c.followUpDate));
+  const expenses=allExpenses.filter(e=>inMonth(e.expenseDate));
+  const names=new Map<string,string>();
+  const addName=(name?:string)=>{const n=label(name);if(!names.has(normalize(n)))names.set(normalize(n),n);};
+  if(viewer.isAdmin){input.salesmen?.forEach(addName);[...dealers,...allCalls,...allExpenses].forEach(r=>addName(r.salesmanName));}
+  else addName(viewer.name);
+  const canonical=(name?:string)=>viewer.isAdmin?(names.get(normalize(label(name)))||label(name)):viewer.name;
+  const title=viewer.isAdmin?'All salesmen monthly report':viewer.name+' monthly report';
+  const period=new Date(month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const subtitle=period+' | '+(viewer.isAdmin?'Admin report':'Salesman report');
+  const photos:Sheet={name:'Photos',title:'Captured verification photos',subtitle:'Photos stored in the app as image data are included here.',headers:['Photo ID','Record ID','Type','Photo'],widths:[15,22,23,45],rows:[],images:[]};
+  const photoRefs=new Map<string,Cell>();
+  const photo=(source:string|undefined,id:string,kind:string):Cell=>{
+    if(!source)return '';
+    if(/^https?:\/\//i.test(source))return {value:source,link:source,style:styles.link};
+    const match=source.match(/^data:image\/(jpeg|jpg|png);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if(match){
+      // Deduplicate photos when an expense is also linked from a visit.
+      const key=kind+'|'+id+'|'+source;
+      const existing=photoRefs.get(key);if(existing)return existing;
+      try {
+        const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));
+        const row=photos.rows.length+6,photoId='P'+(photos.rows.length+1);
+        photos.rows.push([photoId,id,kind,'']);
+        photos.images!.push({row,bytes,extension:match[1].toLowerCase()==='png'?'png':'jpg'});
+        const ref:Cell={value:'View photo '+photoId,link:"#'Photos'!A"+row,style:styles.link};
+        photoRefs.set(key,ref);return ref;
+      }catch{/* Keep text if the saved image cannot be decoded. */}
+    }
+    return source.length<=32767?source:'Saved photo is not a supported JPEG/PNG image or URL';
+  };
+
+  // Expenses are the authoritative source of tour odometer readings. Visits get
+  // readings only when there is an unambiguous match for salesman, date and route.
+  const tourKey=(name:string,dateValue:string,route?:string)=>normalize(canonical(name))+'|'+day(dateValue)+'|'+normalize(route);
+  const tours=new Map<string,ExpenseRecord[]>();
+  for(const e of expenses){
+    const key=tourKey(e.salesmanName,e.expenseDate,e.tourRouteName);
+    const group=tours.get(key)||[];group.push(e);tours.set(key,group);
+  }
+  const visitRows:Cell[][]=calls.map((c,i)=>{
+    const related=tours.get(tourKey(c.salesmanName,c.visitDate,c.tourRouteName))||[];
+    const readings=related.filter(e=>reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null);
+    const e=readings.length===1?readings[0]:related.length===1?related[0]:undefined;
+    const r=i+6;
+    return [c.callId,date(c.visitDate),canonical(c.salesmanName),c.shopName,c.cityDistrict,c.stateCode||'',c.tourRouteName,c.dealerType,c.visitStatus==='planned'?'Planned':'Completed',c.liveDemoShown,c.callOutcome,
+      {value:isComplete(c)&&isOrder(c)?'Yes':'No',formula:`IF(AND(I${r}="Completed",OR(M${r}>0,K${r}="Order Booked")),"Yes","No")`},money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),c.paymentMode,c.itemsOrdered,c.dispatchSent||'',date(c.followUpDate),c.nextAction,c.gpsLocation||'',mapLink(c.gpsLocation),photo(c.shopPhoto,c.callId,'Shop photo'),
+      reading(e?.odoStartKm),reading(e?.odoEndKm),e&&reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null?km(e):null,e?.gpsCheckIn||'',photo(e?.odoBillPhoto,e?.expenseId||'','Fuel / bill photo'),c.callNotes||c.remarks||''];
+  });
+  const visitSheet:Sheet={name:'Visits',title:'Visit and order details',subtitle:period+' | Odometer details are matched tour readings, not per-shop distance.',headers:['Visit ID','Date','Salesman','Shop','City','State','Route','Dealer type','Visit status','Live demo','Outcome','Converted','Order value (INR)','Collection (INR)','Payment mode','Items ordered','Dispatch','Follow-up date','Next action','Visit GPS / geocode','Map URL','Shop photo URL','Tour odo start (KM)','Tour odo end (KM)','Tour distance (KM)','Expense GPS','Fuel bill photo URL','Notes'],widths:[17,17,31,28,18,13,22,19,17,15,24,15,20,20,18,28,15,20,28,26,36,36,19,19,19,26,36,32],rows:visitRows,tableName:'VisitsTable'};
+  const expenseRows:Cell[][]=expenses.map((e,i)=>{
+    const r=i+6,start=reading(e.odoStartKm),end=reading(e.odoEndKm);
+    return [e.expenseId,date(e.expenseDate),canonical(e.salesmanName),e.category,e.tourRouteName||'',e.stateCode||'',money(num(e.amount)),start,end,count(km(e),`IF(OR(H${r}="",I${r}=""),0,MAX(0,I${r}-H${r}))`,styles.number),money(num(e.fuelExpense)),money(num(e.hotelFoodExpense)),e.gpsCheckIn||'',mapLink(e.gpsCheckIn),photo(e.odoBillPhoto,e.expenseId,'Fuel / bill photo'),e.remarks||''];
+  });
+  const expenseSheet:Sheet={name:'Expenses',title:'Expenses and travel readings',subtitle,headers:['Expense ID','Date','Salesman','Category','Route','State','Amount (INR)','Odo start (KM)','Odo end (KM)','Distance (KM)','Fuel (INR)','Food / hotel (INR)','GPS / geocode','Map URL','Fuel bill photo URL','Remarks'],widths:[17,17,31,23,23,12,20,19,19,19,18,20,27,36,36,32],rows:expenseRows,tableName:'ExpensesTable'};
+  const followupSheet:Sheet={name:'Follow-ups',title:'Follow-up schedule',subtitle:period+' | Scheduled due dates; completion status is not recorded separately.',headers:['Visit ID','Salesman','Shop','Visit date','Due date','Outcome','Next action','GPS / geocode','Shop photo URL'],widths:[17,31,28,19,19,24,32,27,36],rows:followups.map(c=>[c.callId,canonical(c.salesmanName),c.shopName,date(c.visitDate),date(c.followUpDate),c.callOutcome,c.nextAction,c.gpsLocation||'',photo(c.shopPhoto,c.callId,'Shop photo')]),tableName:'FollowupsTable'};
+  const dealerSheet:Sheet={name:'Dealer Counts',title:'Assigned dealer counts',subtitle:'Current dealer master assignments (all dates).',headers:['Salesman','Assigned dealers'],widths:[34,25],rows:Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).map(name=>[name,dealers.filter(d=>canonical(d.salesmanName)===name).length]),tableName:'DealerCountsTable'};
+  const summaryRows:Cell[][]=[];
+  const stats=(name:string)=>{
+    const c=calls.filter(v=>canonical(v.salesmanName)===name&&isComplete(v));
+    const e=expenses.filter(v=>canonical(v.salesmanName)===name);
+    const f=followups.filter(v=>canonical(v.salesmanName)===name);
+    const convert=c.filter(isOrder);
+    return {dealers:dealers.filter(d=>canonical(d.salesmanName)===name).length,visits:c.length,leads:c.filter(isLead).length,demos:c.filter(v=>v.liveDemoShown==='Yes').length,orders:convert.length,newConversions:convert.filter(v=>v.dealerType==='New').length,order:c.reduce((s,v)=>s+num(v.orderValuePreGst),0),collection:c.reduce((s,v)=>s+num(v.paymentCollected),0),expenses:e.reduce((s,v)=>s+num(v.amount),0),distance:e.reduce((s,v)=>s+km(v),0),followups:f.length};
+  };
+  // Use table references so the downloaded workbook also recalculates when users add rows.
+  const completed=(nameRef:string)=>`VisitsTable[Salesman],${nameRef},VisitsTable[Visit status],"Completed"`;
+  const expenseRef=(nameRef:string)=>`ExpensesTable[Salesman],${nameRef}`;
+  const visitSum=(col:string,nameRef:string)=>`SUMIFS(VisitsTable[${col}],${completed(nameRef)})`;
+  const expenseSum=(col:string,nameRef:string)=>`SUMIFS(ExpensesTable[${col}],${expenseRef(nameRef)})`;
+  const formulaCells=(name:string,nameRef:string)=>{
+    const s=stats(name),v=completed(nameRef);
+    return [
+      count(s.dealers,`SUMIF(DealerCountsTable[Salesman],${nameRef},DealerCountsTable[Assigned dealers])`),
+      count(s.visits,`COUNTIFS(${v})`),
+      count(s.leads,`COUNTIFS(${v},VisitsTable[Outcome],"Follow-Up Needed")+COUNTIFS(${v},VisitsTable[Outcome],"Hot Lead / Quote Sent")`),
+      count(s.demos,`COUNTIFS(${v},VisitsTable[Live demo],"Yes")`),
+      count(s.orders,`COUNTIFS(${v},VisitsTable[Converted],"Yes")`),
+      count(s.newConversions,`COUNTIFS(${v},VisitsTable[Converted],"Yes",VisitsTable[Dealer type],"New")`),
+      count(s.order,visitSum('Order value (INR)',nameRef),styles.money),
+      count(s.collection,visitSum('Collection (INR)',nameRef),styles.money),
+      count(s.expenses,expenseSum('Amount (INR)',nameRef),styles.money),
+      count(s.distance,expenseSum('Distance (KM)',nameRef),styles.number),
+      count(s.followups,`COUNTIF(FollowupsTable[Salesman],${nameRef})`),
+      count(s.collection-s.expenses,`${visitSum('Collection (INR)',nameRef)}-${expenseSum('Amount (INR)',nameRef)}`,styles.money),
+      ratio(s.orders,s.visits,`IFERROR(COUNTIFS(${v},VisitsTable[Converted],"Yes")/COUNTIFS(${v}),"n.a.")`)
+    ];
+  };
+  const headers=['Assigned dealers','Visits','Follow-up leads','Live demos','Orders / converted visits','New dealer conversion visits','Order value (INR)','Collection (INR)','Expenses (INR)','Distance (KM)','Follow-ups due','Net collection (INR)','Order conversion %'];
+  let summary:Sheet;
+  if(viewer.isAdmin){
+    Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).forEach((name,i)=>summaryRows.push([name,...formulaCells(name,'A'+(i+6))]));
+    const totals=Array.from({length:12},(_,i)=>summaryRows.reduce((sum,row)=>{
+      const c=row[i+1];return sum+(typeof c==='object'&&c!==null?num(c.value):num(c));
+    },0));
+    const footer:Cell[]=['TOTAL',...totals.map((v,i)=>count(v,`SUM(AdminSummaryTable[${headers[i]}])`,i===6||i===7||i===8||i===11?styles.money:i===9?styles.number:styles.text)),ratio(totals[4],totals[1],'IFERROR(SUM(AdminSummaryTable[Orders / converted visits])/SUM(AdminSummaryTable[Visits]),"n.a.")')];
+    summary={name:'Admin Summary',title,subtitle,headers:['Salesman',...headers],widths:[35,20,15,19,17,22,22,21,21,21,18,19,23,21],rows:summaryRows,tableName:'AdminSummaryTable',footer};
+  }else{
+    const nameRef='"'+viewer.name.replace(/"/g,'""')+'"';
+    const cells=formulaCells(viewer.name,nameRef);
+    summary={name:'Summary',title,subtitle,headers:['Metric','Result'],widths:[40,28],rows:headers.map((h,i)=>[h,cells[i]]),tableName:'SalesSummaryTable'};
+  }
+  return writeXlsx([summary,visitSheet,expenseSheet,followupSheet,dealerSheet,...(photos.rows.length?[photos]:[])]);
+}
+
+export function downloadSalesExcel(input:SalesReportInput){
+  const bytes=createSalesExcel(input);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const link=document.createElement('a');
+  link.href=url;
+  const owner=input.viewer.isAdmin?'Admin-All-Salesmen':input.viewer.name.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Salesman';
+  link.download=`${owner}-${input.month}.xlsx`;
+  document.body.appendChild(link);link.click();link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+}

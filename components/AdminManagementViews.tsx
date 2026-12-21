@@ -26,6 +26,8 @@ import {
   ADMIN_REPORT_CATALOG,
 } from './AdminReportsSuite';
 import { downloadAdminPdf, type PdfKind } from '@/lib/admin-pdf';
+import ExcelReportCard from './ExcelReportCard';
+import type { SalesReportInput } from '@/lib/sales-excel';
 
 export function AdminUsersView() {
   const [users, setUsers] = useState<SalesDirectoryUser[]>([]);
@@ -665,6 +667,7 @@ export function AdminSettingsView({
   syncing,
   onSyncNow,
   onOpenSheetModal,
+  excelReport,
   onOpenNotifications,
   onOpenDownloadReports,
 }: {
@@ -673,6 +676,7 @@ export function AdminSettingsView({
   syncing: boolean;
   onSyncNow: () => void;
   onOpenSheetModal: () => void;
+  excelReport: Omit<SalesReportInput, 'month'>;
   onOpenNotifications: () => void;
   onOpenDownloadReports: () => void;
 }) {
@@ -710,6 +714,8 @@ export function AdminSettingsView({
         </span>
         <span className="text-[12px] font-bold text-[#0B6EF3]">Configure</span>
       </button>
+
+      <ExcelReportCard input={excelReport} />
 
       <button
         type="button"
@@ -761,3 +767,4 @@ export function AdminSettingsView({
     </div>
   );
 }
+

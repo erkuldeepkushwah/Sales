@@ -307,10 +307,11 @@ export async function readAllFromSpreadsheet(
       paymentMode: (r.Payment_Mode ||
         r.paymentMode ||
         '') as CallLogRecord['paymentMode'],
-      followUpDate: r.Follow_Up_Date || r.followUpDate || '',
+      followUpDate: r.Follow_Up_Date || r.Next_Followup_Date || r.followUpDate || '',
       callNotes: r.Comments || r.callNotes || '',
       nextAction: r.Next_Action || r.nextAction || '',
-      gpsLocation: r.Geo_Location || r.gpsLocation || '',
+      gpsLocation: r.Geo_Location || r.GPS_Location || r.gpsLocation || '',
+      shopPhoto: r.Shop_Photo || r.shopPhoto || '',
       remarks: r.Remarks || r.remarks || '',
       dispatchSent: r.Dispatch_Sent || r.dispatchSent || '',
       createdAt: r.Created_At || r.createdAt || new Date().toISOString(),
@@ -325,7 +326,7 @@ export async function readAllFromSpreadsheet(
       category: (r.Expense_Category ||
         r.category ||
         '') as ExpenseRecord['category'],
-      amount: Number(r.Amount || r.amount || 0),
+      amount: Number(r.Amount || r.Daily_Total_Expense || r.amount || 0),
       expenseDate: r.Expense_Date || r.expenseDate || '',
       tourRouteName: r.Tour_Route_Name || r.tourRouteName || '',
       stateCode: r.State_Code || r.stateCode || '',
@@ -334,6 +335,7 @@ export async function readAllFromSpreadsheet(
       fuelExpense: Number(r.Fuel_Expense || r.fuelExpense || 0),
       hotelFoodExpense: Number(r.Hotel_Food_Expense || r.hotelFoodExpense || 0),
       gpsCheckIn: r.GPS_CheckIn || r.gpsCheckIn || '',
+      odoBillPhoto: r.Odo_Bill_Photo || r.odoBillPhoto || '',
       remarks: r.Remarks || r.remarks || '',
       createdAt: r.Created_At || r.createdAt || new Date().toISOString(),
     }));
@@ -492,3 +494,4 @@ export async function writeTabToSpreadsheet(
 }
 
 export { dealerToValues, callToValues, expenseToValues };
+
