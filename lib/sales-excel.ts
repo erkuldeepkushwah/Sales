@@ -168,59 +168,94 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const completedCalls=calls.filter(isComplete);
     const booked=completedCalls.filter(isOrder);
     const convertedShops=new Set<string>();
+    const expenseForVisit=(c:CallLogRecord)=>{
+      const sameDay=expenses.filter(e=>day(e.expenseDate)===day(c.visitDate));
+      const exact=sameDay.filter(e=>normalize(e.tourRouteName)===normalize(c.tourRouteName));
+      const related=exact.length?exact:sameDay;
+      const readings=related.filter(e=>reading(e.odoStartKm)!=null||reading(e.odoEndKm)!=null);
+      const selected=readings.length?readings:related;
+      return selected.length?{
+        start:reading(selected[0].odoStartKm),
+        end:reading(selected[selected.length-1].odoEndKm),
+        gps:selected.find(e=>e.gpsCheckIn)?.gpsCheckIn||'',
+        bill:selected.find(e=>e.odoBillPhoto)?.odoBillPhoto||'',
+        distance:selected.reduce((sum,e)=>sum+km(e),0)
+      }:null;
+    };
     const visitRows:Cell[][]=calls.map(c=>{
       const shopKey=normalize(c.shopName);
       const explicit=c.converted==='Yes'||c.converted==='No'?c.converted:null;
       const converted=explicit??(isComplete(c)&&isOrder(c)&&!convertedShops.has(shopKey)?'Yes':'No');
       if(isComplete(c)&&isOrder(c)&&shopKey)convertedShops.add(shopKey);
-      return [c.callId,date(c.visitDate),c.shopName,c.cityDistrict,c.tourRouteName||'',num(c.distanceKm),date(c.followUpDate),converted,c.liveDemoShown||'',c.callOutcome||'',money(num(c.orderValuePreGst)),money(num(c.paymentCollected))];
+      const tour=expenseForVisit(c);
+      return [
+        c.callId,date(c.visitDate),c.shopName,c.cityDistrict,c.tourRouteName||'',
+        c.distanceKm!=null?num(c.distanceKm):(tour?.distance||0),date(c.followUpDate),converted,
+        c.liveDemoShown||'',c.callOutcome||'',money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),
+        c.gpsLocation||'',mapLink(c.gpsLocation),c.shopPhoto||'',
+        tour?.start??'',tour?.end??'',tour?.gps||'',mapLink(tour?.gps),tour?.bill||'',
+        c.routeFrom||'',c.routeFromGeo||'',c.routeTo||'',c.routeToGeo||'',routeUrl(c.routeFromGeo||c.routeFrom,c.routeToGeo||c.routeTo)
+      ];
     });
     const expenseRows:Cell[][]=expenses.map(e=>[
-      e.expenseId,date(e.expenseDate),e.category,money(num(e.amount)),{value:km(e),style:styles.number},e.tourRouteName||e.remarks||''
+      e.expenseId,date(e.expenseDate),e.category,money(num(e.amount)),
+      {value:km(e),style:styles.number},e.tourRouteName||e.remarks||'',
+      reading(e.odoStartKm)??'',reading(e.odoEndKm)??'',e.gpsCheckIn||'',mapLink(e.gpsCheckIn),
+      e.odoBillPhoto||'',e.routeFrom||'',e.routeFromGeo||'',e.routeTo||'',e.routeToGeo||'',
+      routeUrl(e.routeFromGeo||e.routeFrom,e.routeToGeo||e.routeTo)
     ]);
     const followupRows:Cell[][]=followups.map(f=>[
-      f.callId,date(f.visitDate),f.shopName,f.callOutcome||'',date(f.followUpDate),f.nextAction||'',getFollowUpStatus(f)
+      f.callId,date(f.visitDate),f.shopName,f.callOutcome||'',date(f.followUpDate),f.nextAction||'',getFollowUpStatus(f),
+      f.gpsLocation||'',mapLink(f.gpsLocation),f.shopPhoto||''
     ]);
-    const totalOrder=completedCalls.reduce((s,v)=>s+num(v.orderValuePreGst),0);
-    const totalCollection=completedCalls.reduce((s,v)=>s+num(v.paymentCollected),0);
-    const totalExpenses=expenses.reduce((s,v)=>s+num(v.amount),0);
-    const totalDistance=expenses.reduce((s,v)=>s+km(v),0);
-    const pendingFollowups=followups.filter(f=>getFollowUpStatus(f)!=='Completed').length;
+    const totalOrder=completedCalls.reduce((sum,v)=>sum+num(v.orderValuePreGst),0);
+    const totalCollection=completedCalls.reduce((sum,v)=>sum+num(v.paymentCollected),0);
+    const totalExpenses=expenses.reduce((sum,v)=>sum+num(v.amount),0);
+    const totalDistance=expenses.reduce((sum,v)=>sum+km(v),0);
+    const pendingFollowups=followups.filter(f=>getFollowUpStatus(f)==='Pending').length;
     const summaryRows:Cell[][]=[
-      ['Follow-up leads',{value:completedCalls.filter(isLead).length,style:styles.number}],
-      ['Visits',{value:calls.length,style:styles.number}],
-      ['Converted visits',{value:booked.length,style:styles.number}],
-      ['Live demos',{value:completedCalls.filter(v=>v.liveDemoShown==='Yes').length,style:styles.number}],
-      ['Orders',{value:booked.length,style:styles.number}],
-      ['Order value (₹)',money(totalOrder)],
-      ['Collection (₹)',money(totalCollection)],
-      ['Expenses (₹)',money(totalExpenses)],
-      ['Distance (KM)',{value:totalDistance,style:styles.number}],
-      ['Net collection after expenses (₹)',money(totalCollection-totalExpenses)],
-      ['Pending follow-ups',{value:pendingFollowups,style:styles.number}],
-      ['Converted dealers',{value:convertedShops.size,style:styles.number}],
-      ['Dealer conversion rate',{value:calls.length?convertedShops.size/calls.length:'n.a.',style:styles.percent}]
+      ['Follow-up leads',count(completedCalls.filter(isLead).length,'COUNTIF(VisitsTable[Outcome],"Follow-Up Needed")+COUNTIF(VisitsTable[Outcome],"Hot Lead / Quote Sent")')],
+      ['Visits',count(calls.length,'COUNTA(VisitsTable[Visit ID])')],
+      ['Converted visits',count(booked.length,'COUNTIF(VisitsTable[Converted],"Yes")')],
+      ['Live demos',count(completedCalls.filter(v=>v.liveDemoShown==='Yes').length,'COUNTIF(VisitsTable[Live demo],"Yes")')],
+      ['Orders',count(booked.length,'COUNTIF(VisitsTable[Converted],"Yes")')],
+      ['Order value (₹)',count(totalOrder,'SUM(VisitsTable[Order value (₹)])',styles.money)],
+      ['Collection (₹)',count(totalCollection,'SUM(VisitsTable[Collection (₹)])',styles.money)],
+      ['Expenses (₹)',count(totalExpenses,'SUM(ExpensesTable[Amount (₹)])',styles.money)],
+      ['Distance (KM)',count(totalDistance,'SUM(ExpensesTable[Distance (KM)])',styles.number)],
+      ['Net collection after expenses (₹)',count(totalCollection-totalExpenses,'C15-C16',styles.money)],
+      ['Pending follow-ups',count(pendingFollowups,'COUNTIF(FollowupsTable[Status],"Pending")')],
+      ['Converted dealers',convertedShops.size],
+      ['Dealer conversion rate',ratio(convertedShops.size,calls.length,'IFERROR(C20/C10,"n.a.")')]
     ];
     const summarySheet:Sheet={
       name:'Summary',title:viewer.name+' monthly report',subtitle:'Summary',
-      metaRows:[{row:3,cells:['Salesman',viewer.name]},{row:4,cells:['Month',period]}],
-      headers:['Metric','Result'],widths:[40,28],rows:summaryRows,
+      titleRow:2,subtitleRow:3,headerRow:8,firstColumn:2,widths:[42,24],
+      metaRows:[{row:5,cells:['Salesman',viewer.name]},{row:6,cells:['Month',period]}],
+      rows:summaryRows,noteStartRow:23,
+      headers:['Metric','Result'],
       notes:['Converted dealers counts distinct shops with an Order Booked visit. Enter follow-up Visit ID to pull visit details.']
     };
     const compactVisits:Sheet={
-      name:'Visits',title:viewer.name+' visit details',subtitle:'Visit details',
-      headers:['Visit ID','Date','Dealer / shop','City','Route','Distance (KM)','Follow-up date','Converted','Live demo','Outcome','Order value (₹)','Collection (₹)'],
-      widths:[18,18,30,20,24,18,20,14,14,24,21,21],rows:visitRows
+      name:'Visits',title:viewer.name+' visit details',subtitle:'Visits',
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,rowHeight:15.95,
+      headers:['Visit ID','Date','Dealer / shop','City','Route','Distance (KM)','Follow-up date','Converted','Live demo','Outcome','Order value (₹)','Collection (₹)','GPS / geo code','Google Maps URL','Shop image URL / data','Odo start (KM)','Odo end (KM)','Tour GPS / geo code','Tour Maps URL','Fuel bill image URL / data','Route from','From geo code','Route to','To geo code','Route map URL'],
+      widths:[17,18,27,18,20,16,22,16,16,22,22,21,25,36,36,17,17,25,36,36,22,22,22,22,36],
+      rows:visitRows,tableName:'VisitsTable'
     };
     const compactExpenses:Sheet={
-      name:'Expenses',title:viewer.name+' expenses',subtitle:'Expense details',
-      headers:['Expense ID','Date','Category','Amount (₹)','Distance (KM)','Route / remarks'],
-      widths:[18,19,24,20,20,34],rows:expenseRows
+      name:'Expenses',title:viewer.name+' expenses',subtitle:'Expenses',
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,rowHeight:15.95,
+      headers:['Expense ID','Date','Category','Amount (₹)','Distance (KM)','Route / remarks','Odo start (KM)','Odo end (KM)','GPS / geo code','Google Maps URL','Fuel bill image URL / data','Route from','From geo code','Route to','To geo code','Route map URL'],
+      widths:[17,18,22,20,20,27,17,17,25,36,36,22,22,22,22,36],
+      rows:expenseRows,tableName:'ExpensesTable'
     };
     const compactFollowups:Sheet={
-      name:'Follow-ups',title:viewer.name+' follow-ups',subtitle:'Follow-up details',
-      headers:['Visit ID','Visit date','Dealer / shop','Outcome','Due date','Next action','Status'],
-      widths:[18,19,30,24,19,34,18],rows:followupRows
+      name:'Follow-ups',title:viewer.name+' follow-ups',subtitle:'Follow-ups',
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,rowHeight:15.95,
+      headers:['Visit ID','Visit date','Dealer / shop','Outcome','Due date','Next action','Status','GPS / geo code','Google Maps URL','Shop image URL / data'],
+      widths:[17,18,27,22,20,36,17,25,36,36],
+      rows:followupRows,tableName:'FollowupsTable'
     };
     return writeXlsx([summarySheet,compactVisits,compactExpenses,compactFollowups]);
   }
