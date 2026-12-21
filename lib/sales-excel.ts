@@ -231,7 +231,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const summarySheet:Sheet={
       name:'Summary',title:viewer.name+' monthly report',subtitle:'Summary',
       titleRow:2,subtitleRow:3,headerRow:8,firstColumn:2,freezeRows:0,freezeColumns:0,titleHeight:18,subtitleHeight:18,headerHeight:16,metaHeight:16,rowHeight:14.1,widths:[42,24],
-      metaRows:[{row:5,cells:['Salesman',viewer.name]},{row:6,cells:['Month',period]}],
+      metaRows:[{row:5,cells:['Salesman',{value:viewer.name,style:styles.metaValue}]},{row:6,cells:['Month',{value:period,style:styles.metaValue}]}],
       rows:summaryRows,noteStartRow:23,
       headers:['Metric','Result'],
       notes:['Converted dealers counts distinct shops with an Order Booked visit. Enter follow-up Visit ID to pull visit details.']
