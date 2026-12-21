@@ -18,7 +18,7 @@ export interface Sheet {
   notes?: string[];
   tableName?: string;
   images?: { row: number; bytes: Uint8Array; extension: 'jpg' | 'png' }[];
-  titleRow?: number; subtitleRow?: number; headerRow?: number; firstColumn?: number; freezeRows?: number; freezeColumns?: number; noteStartRow?: number; titleHeight?: number; subtitleHeight?: number; headerHeight?: number; metaHeight?: number;
+  titleRow?: number; subtitleRow?: number; headerRow?: number; firstColumn?: number; freezeRows?: number; freezeColumns?: number; noteStartRow?: number; titleHeight?: number; subtitleHeight?: number; headerHeight?: number; metaHeight?: number; rowHeight?: number;
 }
 export const styles = { text: 0, title: 1, subtitle: 2, header: 3, date: 4, money: 5, percent: 6, link: 7, number: 8, metaValue: 9 };
 const enc = new TextEncoder();
