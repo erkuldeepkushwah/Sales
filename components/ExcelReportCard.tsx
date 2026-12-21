@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Download, FileSpreadsheet } from 'lucide-react';
-import type { SalesReportInput } from '@/lib/sales-excel';
+import { downloadSalesExcel, type SalesReportInput } from '@/lib/sales-excel';
 
 export default function ExcelReportCard({ input }: { input: Omit<SalesReportInput,'month'> }) {
   const [month,setMonth]=useState(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');});
@@ -11,7 +11,7 @@ export default function ExcelReportCard({ input }: { input: Omit<SalesReportInpu
   const download=async()=>{
     setBusy(true);setError('');
     try{
-      const {downloadSalesExcel}=await import('@/lib/sales-excel');
+      // Keep download in the original click gesture; browsers may block async chunk imports.
       downloadSalesExcel({...input,month});
     }catch(e){setError(e instanceof Error?e.message:'Excel download failed. Please try again.');}
     finally{setBusy(false);}
