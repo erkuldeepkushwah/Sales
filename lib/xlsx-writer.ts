@@ -116,15 +116,15 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(String(data).slice(0,32767))}</t></is></c>`;
     };
     const row=(r:number,cells:Cell[],style=0,height=18)=>`<row r="${r}" ht="${height}" customHeight="1">${cells.map((v,c)=>cell(v,r,c,style)).join('')}</row>`;
-    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,Array.from({length:firstColumn-1},()=>'' ).concat(m.cells as string[]),0,sheet.metaHeight??20));
+    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,[...Array.from({length:firstColumn-1},()=>'' as Cell), ...m.cells],0,sheet.metaHeight??20));
     const noteStart=sheet.noteStartRow??(endRow+(sheet.footer?2:1));
     const noteRows=(sheet.notes||[]).map((note,i)=>row(noteStart+i,[...Array.from({length:firstColumn-1},()=>'' as Cell), note],2,22));
     const lastRow=noteRows.length?noteStart+noteRows.length-1:endRow+(sheet.footer?1:0);
     const noteMerges=(sheet.notes||[]).map((_,i)=>`<mergeCell ref="${first}${noteStart+i}:${last}${noteStart+i}"/>`);
-    const titleCells=Array.from({length:firstColumn-1},()=>'' ).concat([sheet.title]);
-    const subtitleCells=Array.from({length:firstColumn-1},()=>'' ).concat([sheet.subtitle]);
-    const headerCells=Array.from({length:firstColumn-1},()=>'' ).concat(sheet.headers);
-    const rows=[row(titleRow,titleCells,1,sheet.titleHeight??26),row(subtitleRow,subtitleCells,2,sheet.subtitleHeight??22),...metaXml,row(headerRow,headerCells,3,sheet.headerHeight??32),...sheetRows.map((v,i)=>row(headerRow+i+1,Array.from({length:firstColumn-1},()=>'' ).concat(v),0,sheet.images?.some(im=>im.row===headerRow+i+1)?140:(sheet.rowHeight??30))),...(sheet.footer?[row(endRow+1,Array.from({length:firstColumn-1},()=>'' ).concat(sheet.footer),3,30)]:[]),...noteRows];
+    const titleCells=[...Array.from({length:firstColumn-1},()=>'' as Cell), sheet.title];
+    const subtitleCells=[...Array.from({length:firstColumn-1},()=>'' as Cell), sheet.subtitle];
+    const headerCells=[...Array.from({length:firstColumn-1},()=>'' as Cell), ...sheet.headers];
+    const rows=[row(titleRow,titleCells,1,sheet.titleHeight??26),row(subtitleRow,subtitleCells,2,sheet.subtitleHeight??22),...metaXml,row(headerRow,headerCells,3,sheet.headerHeight??32),...sheetRows.map((v,i)=>row(headerRow+i+1,[...Array.from({length:firstColumn-1},()=>'' as Cell), ...v],0,sheet.images?.some(im=>im.row===headerRow+i+1)?140:(sheet.rowHeight??30))),...(sheet.footer?[row(endRow+1,[...Array.from({length:firstColumn-1},()=>'' as Cell), ...sheet.footer],3,30)]:[]),...noteRows];
     let table='';
     if(sheet.tableName){
       const id=`rId${refs.length+1}`;refs.push(relationship(id,'table',`../tables/table${n}.xml`));
