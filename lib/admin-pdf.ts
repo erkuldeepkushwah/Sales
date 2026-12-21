@@ -97,8 +97,8 @@ function createPdf(title: string, entries: Row[]): Blob {
   for (let index = 0; index < columns.length; index += 7) columnGroups.push(columns.slice(index, index + 7));
 
   function addPage(): string[] { const page: string[] = []; pages.push(page); return page; }
-  const text = (page: string[], value: string, x: number, y: number, size = 8) => {
-    page.push(`0.04 0.15 0.32 rg BT /F1 ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEscape(ascii(value))}) Tj ET`);
+  const text = (page: string[], value: string, x: number, y: number, size = 8, color = '0.04 0.15 0.32') => {
+    page.push(`${color} rg BT /F1 ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEscape(ascii(value))}) Tj ET`);
   };
   const fill = (page: string[], x: number, y: number, width: number, height: number, rgb: string) => {
     page.push(`${rgb} rg ${x.toFixed(1)} ${y.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)} re f`);
@@ -115,8 +115,8 @@ function createPdf(title: string, entries: Row[]): Blob {
   const drawHeader = (page: string[], group: string[], sizes: number[], groupIndex: number) => {
     fill(page, left, 522, right - left, 42, '0.04 0.20 0.47');
     page.push('1 1 1 rg');
-    text(page, title, left + 10, 539, 16);
-    text(page, `Sales Executive | ${new Date().toLocaleDateString('en-IN')} | Columns ${groupIndex + 1}/${columnGroups.length}`, left + 10, 527, 8);
+    text(page, title, left + 10, 539, 16, '1 1 1');
+    text(page, `Sales Executive | ${new Date().toLocaleDateString('en-IN')} | Columns ${groupIndex + 1}/${columnGroups.length}`, left + 10, 527, 8, '1 1 1');
     page.push('0.04 0.15 0.32 rg');
     fill(page, left, 493, right - left, 28, '0.88 0.93 1');
     let x = left;
