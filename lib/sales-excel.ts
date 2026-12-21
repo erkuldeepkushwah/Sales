@@ -182,7 +182,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
         distance:selected.reduce((sum,e)=>sum+km(e),0)
       }:null;
     };
-    const imageLink=(value?:string):Cell=>value&&/^https?:\\/\\//i.test(value)?{value,link:value,style:styles.link}:value||'';
+    const imageLink=(value?:string):Cell=>value&&(value.startsWith('https://')||value.startsWith('http://'))?{value,link:value,style:styles.link}:value||'';
     const visitRows:Cell[][]=calls.map(c=>{
       const shopKey=normalize(c.shopName);
       const explicit=c.converted==='Yes'||c.converted==='No'?c.converted:null;
