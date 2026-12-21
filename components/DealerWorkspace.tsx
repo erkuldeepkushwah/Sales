@@ -1677,16 +1677,6 @@ export default function DealerWorkspace() {
             </button>
 
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-9 h-9 rounded-full overflow-hidden shadow-xs shrink-0 bg-[#00409D] ring-1 ring-[#00409D]/15">
-                <Image
-                  src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
-                  alt="Tech Exchange"
-                  width={36}
-                  height={36}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              </div>
               <h1 className="text-[17px] font-extrabold text-[#0A2E6E] tracking-[-0.015em] truncate">
                 {isAdmin
                   ? activeTab === 'dealers'
