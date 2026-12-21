@@ -81,6 +81,12 @@ export interface CallLogRecord {
   callId: string;
   visitDate: string; // ISO date string
   tourRouteName: string;
+  routeFrom?: string;
+  routeFromGeo?: string;
+  routeTo?: string;
+  routeToGeo?: string;
+  distanceKm?: number | null;
+  converted?: 'Yes' | 'No' | '';
   stateCode?: string;
   shopName: string;
   salesmanName: string;

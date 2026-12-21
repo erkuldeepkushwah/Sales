@@ -933,9 +933,26 @@ export default function DealerWorkspace() {
         return;
       }
     }
+    const routeSummary =
+      callForm.routeFrom?.trim() && callForm.routeTo?.trim()
+        ? `${callForm.routeFrom.trim()} → ${callForm.routeTo.trim()}`
+        : callForm.tourRouteName;
+    const derivedConverted: 'Yes' | 'No' | '' =
+      callForm.converted ||
+      (callForm.callOutcome === 'Order Booked' || callForm.orderValuePreGst > 0
+        ? 'Yes'
+        : callForm.callOutcome
+        ? 'No'
+        : '');
     const identifiedCall = applyLoggedInSalesman<CallLogRecord>({
       ...callForm,
       callId: callForm.callId || generateShortId(),
+      tourRouteName: routeSummary,
+      converted: derivedConverted,
+      verifiedAt:
+        callForm.gpsLocation && callForm.shopPhoto
+          ? callForm.verifiedAt || new Date().toISOString()
+          : callForm.verifiedAt,
       followUpStatus: activeForm === 'outcome' ? getFollowUpStatus(callForm) || 'Pending' : callForm.followUpStatus,
       followUpDate: activeForm === 'outcome' ? followUpDay(callForm.followUpDate) : callForm.followUpDate,
       visitStatus: activeForm === 'order' && (callForm.orderValuePreGst > 0 || callForm.paymentCollected > 0)
@@ -2523,6 +2540,13 @@ export default function DealerWorkspace() {
                 stateCode={callStateCode}
                 cities={cities}
                 salesmen={salesmen}
+                dealerGeo={
+                  dealers.find(
+                    (d) =>
+                      d.shopName.trim().toLowerCase() ===
+                      callForm.shopName.trim().toLowerCase()
+                  )?.shopLatLong || undefined
+                }
                 onChange={setCallForm}
                 onSalesmanSelect={(name) => {
                   const mapped = SALESMAN_AUTOFILL[name];
@@ -2539,6 +2563,7 @@ export default function DealerWorkspace() {
                 lockSalesman={!isAdmin}
                 salesmanMobile={loggedInSalesmanMobile}
                 onSave={() => handleSaveCallRecord('visit')}
+                onNotify={showToast}
                 errors={callErrors}
               />
             ) : activeForm === 'verification' ? (

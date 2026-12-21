@@ -111,16 +111,30 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const key=tourKey(e.salesmanName,e.expenseDate,e.tourRouteName);
     const group=tours.get(key)||[];group.push(e);tours.set(key,group);
   }
+  const routeUrl = (fromVal?: string, toVal?: string): Cell => {
+    const o = (fromVal || '').trim();
+    const d = (toVal || '').trim();
+    if (!o && !d) return '';
+    const url =
+      o && d
+        ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}`
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d || o)}`;
+    return { value: url, link: url, style: styles.link };
+  };
   const visitRows:Cell[][]=calls.map((c,i)=>{
     const related=tours.get(tourKey(c.salesmanName,c.visitDate,c.tourRouteName))||[];
     const readings=related.filter(e=>reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null);
     const e=readings.length===1?readings[0]:related.length===1?related[0]:undefined;
     const r=i+6;
+    const explicitConverted = c.converted === 'Yes' || c.converted === 'No' ? c.converted : null;
+    const convertedValue = explicitConverted ?? (isComplete(c) && isOrder(c) ? 'Yes' : 'No');
+    const verificationStatus = c.gpsLocation && c.shopPhoto ? 'Verified' : c.gpsLocation || c.shopPhoto ? 'Partial' : 'Pending';
     return [c.callId,date(c.visitDate),canonical(c.salesmanName),c.shopName,c.cityDistrict,c.stateCode||'',c.tourRouteName,c.dealerType,c.visitStatus==='planned'?'Planned':'Completed',c.liveDemoShown,c.callOutcome,
-      {value:isComplete(c)&&isOrder(c)?'Yes':'No',formula:`IF(AND(I${r}="Completed",OR(M${r}>0,K${r}="Order Booked")),"Yes","No")`},money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),c.paymentMode,c.itemsOrdered,c.dispatchSent||'',date(c.followUpDate),c.nextAction,c.gpsLocation||'',mapLink(c.gpsLocation),photo(c.shopPhoto,c.callId,'Shop photo'),
-      reading(e?.odoStartKm),reading(e?.odoEndKm),e&&reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null?km(e):null,e?.gpsCheckIn||'',photo(e?.odoBillPhoto,e?.expenseId||'','Fuel / bill photo'),c.callNotes||c.remarks||''];
+      explicitConverted ? explicitConverted : {value:convertedValue,formula:`IF(AND(I${r}="Completed",OR(M${r}>0,K${r}="Order Booked")),"Yes","No")`},money(num(c.orderValuePreGst)),money(num(c.paymentCollected)),c.paymentMode,c.itemsOrdered,c.dispatchSent||'',date(c.followUpDate),c.nextAction,c.gpsLocation||'',mapLink(c.gpsLocation),photo(c.shopPhoto,c.callId,'Shop photo'),
+      reading(e?.odoStartKm),reading(e?.odoEndKm),e&&reading(e.odoStartKm)!=null&&reading(e.odoEndKm)!=null?km(e):null,e?.gpsCheckIn||'',photo(e?.odoBillPhoto,e?.expenseId||'','Fuel / bill photo'),c.callNotes||c.remarks||'',
+      c.routeFrom||'',c.routeFromGeo||'',c.routeTo||'',c.routeToGeo||'',c.distanceKm!=null?num(c.distanceKm):null,routeUrl(c.routeFromGeo||c.routeFrom,c.routeToGeo||c.routeTo),verificationStatus];
   });
-  const visitSheet:Sheet={name:'Visits',title:'Visit and order details',subtitle:period+' | Odometer details are matched tour readings, not per-shop distance.',headers:['Visit ID','Date','Salesman','Shop','City','State','Route','Dealer type','Visit status','Live demo','Outcome','Converted','Order value (INR)','Collection (INR)','Payment mode','Items ordered','Dispatch','Follow-up date','Next action','Visit GPS / geocode','Map URL','Shop photo URL','Tour odo start (KM)','Tour odo end (KM)','Tour distance (KM)','Expense GPS','Fuel bill photo URL','Notes'],widths:[17,17,31,28,18,13,22,19,17,15,24,15,20,20,18,28,15,20,28,26,36,36,19,19,19,26,36,32],rows:visitRows,tableName:'VisitsTable'};
+  const visitSheet:Sheet={name:'Visits',title:'Visit and order details',subtitle:period+' | Includes visit route, geo codes, distance, order, collection, and verification.',headers:['Visit ID','Date','Salesman','Shop','City','State','Route','Dealer type','Visit status','Live demo','Outcome','Converted','Order value (INR)','Collection (INR)','Payment mode','Items ordered','Dispatch','Follow-up date','Next action','Visit GPS / geocode','Map URL','Shop photo URL','Tour odo start (KM)','Tour odo end (KM)','Tour distance (KM)','Expense GPS','Fuel bill photo URL','Notes','Route from','From geo code','Route to','To geo code','Distance (KM)','Route map URL','Verification'],widths:[17,17,31,28,18,13,22,19,17,15,24,15,20,20,18,28,15,20,28,26,36,36,19,19,19,26,36,32,22,22,22,22,15,36,16],rows:visitRows,tableName:'VisitsTable'};
   const expenseRows:Cell[][]=expenses.map((e,i)=>{
     const r=i+6,start=reading(e.odoStartKm),end=reading(e.odoEndKm);
     return [e.expenseId,date(e.expenseDate),canonical(e.salesmanName),e.category,e.tourRouteName||'',e.stateCode||'',money(num(e.amount)),start,end,count(km(e),`IF(OR(H${r}="",I${r}=""),0,MAX(0,I${r}-H${r}))`,styles.number),money(num(e.fuelExpense)),money(num(e.hotelFoodExpense)),e.gpsCheckIn||'',mapLink(e.gpsCheckIn),photo(e.odoBillPhoto,e.expenseId,'Fuel / bill photo'),e.remarks||''];

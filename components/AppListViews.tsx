@@ -443,70 +443,111 @@ export default function AppListViews({
     const visibleCompleted = completedCalls.slice(0, visibleCount);
     const visibleAll = filteredCalls.slice(0, visibleCount);
 
-    const renderCompletedCard = (call: CallLogRecord) => (
-      <div
-        key={call.id}
-        onClick={() => onSelectCallLog(call)}
-        className="p-3.5 rounded-2xl bg-white border border-[#DCE6F5] hover:border-[#0B6EF3]/60 fs-card-shadow transition-colors cursor-pointer"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <p className="text-[14px] font-bold text-[#0A2E6E] leading-snug truncate">
-                {call.shopName}
-              </p>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-bold shrink-0">
-                <CheckCircle2 className="w-3 h-3" />
-                Visited
-              </span>
-            </div>
-            <p className="text-[12px] text-[#476088] mt-0.5 truncate">
-              {call.salesmanName}
-              {call.cityDistrict ? ` · ${call.cityDistrict}` : ''}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-[#52698E] tabular-nums">
-              <span className="text-[#0B6EF3] font-bold">
-                {call.callOutcome || 'Completed'}
-              </span>
-              {call.paymentMode && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{call.paymentMode}</span>
-                </>
-              )}
-              <span aria-hidden="true">·</span>
-              <span>{formatAppSheetDate(call.visitDate)}</span>
-            </div>
-            {call.shopPhoto && (
-              <div className="mt-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={call.shopPhoto}
-                  alt={`${call.shopName} photo`}
-                  className="h-14 w-14 rounded-xl object-cover border border-[#DCE6F5]"
-                />
+    const renderCompletedCard = (call: CallLogRecord) => {
+      const isConverted =
+        call.converted === 'Yes' ||
+        (!call.converted &&
+          (call.callOutcome === 'Order Booked' || call.orderValuePreGst > 0));
+      const isVerified = Boolean(call.gpsLocation && call.shopPhoto);
+      return (
+        <div
+          key={call.id}
+          onClick={() => onSelectCallLog(call)}
+          className="p-3.5 rounded-2xl bg-white border border-[#DCE6F5] hover:border-[#0B6EF3]/60 fs-card-shadow transition-colors cursor-pointer"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <p className="text-[14px] font-bold text-[#0A2E6E] leading-snug truncate">
+                  {call.shopName}
+                </p>
+                {call.callId && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#F0F5FC] text-[#476088] text-[10px] font-bold tabular-nums shrink-0">
+                    #{call.callId}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-bold shrink-0">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Visited
+                </span>
+                {isVerified && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#DBEAFE] text-[#1D4ED8] text-[10px] font-bold shrink-0">
+                    Verified
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <span className="text-[13.5px] font-extrabold text-[#0A2E6E] tabular-nums">
-              {formatINR(call.orderValuePreGst)}
-            </span>
-            {onDeleteCallLog && (<button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteCallLog(call.id);
-              }}
-              aria-label="Delete visit"
-              className="p-1.5 text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>)}
+              <p className="text-[12px] text-[#476088] mt-0.5 truncate">
+                {call.cityDistrict}
+                {call.stateCode ? `, ${call.stateCode}` : ''}
+                {call.salesmanName ? ` · ${call.salesmanName}` : ''}
+              </p>
+              {(call.routeFrom || call.routeTo || call.distanceKm != null) && (
+                <p className="text-[11.5px] text-[#52698E] mt-1 truncate tabular-nums">
+                  {call.routeFrom || call.routeTo
+                    ? `${call.routeFrom || 'Start'} → ${call.routeTo || 'Shop'}`
+                    : call.tourRouteName}
+                  {call.distanceKm != null ? ` · ${call.distanceKm} KM` : ''}
+                </p>
+              )}
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#52698E] tabular-nums">
+                <span className="text-[#0B6EF3] font-bold">
+                  {call.callOutcome || 'Completed'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span
+                  className={`font-bold ${
+                    isConverted ? 'text-[#15803D]' : 'text-[#64748B]'
+                  }`}
+                >
+                  Converted: {isConverted ? 'Yes' : 'No'}
+                </span>
+                {call.liveDemoShown && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>Demo: {call.liveDemoShown}</span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{formatAppSheetDate(call.visitDate)}</span>
+              </div>
+              {call.shopPhoto && (
+                <div className="mt-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={call.shopPhoto}
+                    alt={`${call.shopName} photo`}
+                    className="h-14 w-14 rounded-xl object-cover border border-[#DCE6F5]"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className="text-[13.5px] font-extrabold text-[#0A2E6E] tabular-nums">
+                {formatINR(call.orderValuePreGst)}
+              </span>
+              {call.paymentCollected > 0 && (
+                <span className="text-[11px] font-bold text-[#15803D] tabular-nums">
+                  Coll: {formatINR(call.paymentCollected)}
+                </span>
+              )}
+              {onDeleteCallLog && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteCallLog(call.id);
+                  }}
+                  aria-label="Delete visit"
+                  className="p-1.5 text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    );
+      );
+    };
 
     const renderPlannedCard = (call: CallLogRecord) => (
       <div

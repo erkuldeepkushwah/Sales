@@ -2,10 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Banknote,
   Building2,
   Calendar,
   Camera,
+  Check,
   CheckCircle2,
   ChevronRight,
   CreditCard,
@@ -55,6 +58,7 @@ import {
   toDateInputValue,
 } from '@/lib/seed-data';
 import PhotoVerificationBlock from './PhotoVerificationBlock';
+import RouteGeoPicker, { buildGoogleMapsRouteUrl } from './RouteGeoPicker';
 import { FOLLOW_UP_STATUSES, followUpDay, getFollowUpStatus } from '@/lib/follow-ups';
 
 function FormBannerCard({
@@ -130,6 +134,7 @@ interface ShopVisitFormProps {
   stateCode: string;
   cities: string[];
   salesmen: string[];
+  dealerGeo?: string;
   onChange: (updated: CallLogRecord) => void;
   onSalesmanSelect: (name: string) => void;
   onStateCodeChange: (code: string) => void;
@@ -138,6 +143,7 @@ interface ShopVisitFormProps {
   salesmanMobile?: string;
   lockSalesman?: boolean;
   onSave: () => void;
+  onNotify?: (msg: string) => void;
   errors: { shopName?: boolean; salesmanName?: boolean };
 }
 
@@ -145,6 +151,7 @@ export function ShopVisitForm({
   formData,
   stateCode,
   cities,
+  dealerGeo,
   onChange,
   onStateCodeChange,
   onOpenShopPicker,
@@ -152,289 +159,807 @@ export function ShopVisitForm({
   salesmanMobile,
   lockSalesman = false,
   onSave,
+  onNotify,
   errors,
 }: ShopVisitFormProps) {
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const isVerified = Boolean(formData.gpsLocation && formData.shopPhoto);
+  const effectiveConverted: 'Yes' | 'No' | '' =
+    formData.converted ||
+    (formData.callOutcome === 'Order Booked' || formData.orderValuePreGst > 0
+      ? 'Yes'
+      : '');
+  const cityStateLabel = [
+    formData.cityDistrict,
+    stateCode ? STATE_LABELS[stateCode] || stateCode : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const handleNextFromStep1 = () => {
+    if (!formData.shopName.trim()) {
+      onNotify?.('Please select Dealer / Shop.');
+      return;
+    }
+    if (!formData.salesmanName.trim()) {
+      onNotify?.('Please select Salesman Name.');
+      return;
+    }
+    setStep(2);
+  };
+
   return (
     <div className="space-y-4 pb-6">
-      <div className="rounded-2xl border border-[#DCE6F5] bg-white p-4 space-y-4 fs-card-shadow">
-        <FormBannerCard
-          icon={MapPin}
-          title={
-            formData.visitStatus === 'planned'
-              ? 'Plan New Visit'
-              : 'Visit Details'
-          }
-          subtitle={
-            formData.visitStatus === 'planned'
-              ? 'Schedule a shop you need to visit'
-              : 'Log a completed shop visit'
-          }
-          centered
-        />
+      {/* Compact 4-Step Indicator (matching ExpenseWizardForm) */}
+      <div className="grid grid-cols-4 gap-1.5">
+        {(
+          [
+            { n: 1, label: 'Visit' },
+            { n: 2, label: 'Route' },
+            { n: 3, label: 'Order' },
+            { n: 4, label: 'Verify' },
+          ] as const
+        ).map((s) => {
+          const active = step === s.n;
+          const done = step > s.n;
+          return (
+            <button
+              key={s.n}
+              type="button"
+              onClick={() => setStep(s.n)}
+              className={`h-8 rounded-lg text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#0B6EF3] text-white shadow-xs'
+                  : done
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : 'bg-[#F0F5FC] text-[#52698E]'
+              }`}
+            >
+              {done ? <Check className="w-3.5 h-3.5" /> : <span>{s.n}.</span>}
+              <span>{s.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        {/* Visit Status Toggle */}
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EEF3FA]">
+      {/* STEP 1: Visit & Dealer Details */}
+      {step === 1 && (
+        <div className="space-y-4">
+          <div className="px-3.5 py-3 rounded-2xl bg-[#EAF2FF] border border-[#CFE0FF] flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white text-[#0B6EF3] flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
+                {formData.visitStatus === 'planned'
+                  ? 'Plan Visit & Dealer Details'
+                  : 'Visit & Dealer Details'}
+              </h3>
+              <p className="text-[12px] text-[#476088]">
+                Visit ID, date, dealer, state &amp; city
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3.5">
+            {/* Visit Status Toggle */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EEF3FA]">
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ ...formData, visitStatus: 'planned' })
+                }
+                className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
+                  formData.visitStatus === 'planned'
+                    ? 'bg-[#0B6EF3] text-white shadow-xs'
+                    : 'text-[#476088] hover:text-[#0A2E6E]'
+                }`}
+              >
+                To Visit (Plan)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ ...formData, visitStatus: 'completed' })
+                }
+                className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
+                  formData.visitStatus !== 'planned'
+                    ? 'bg-[#15803D] text-white shadow-xs'
+                    : 'text-[#476088] hover:text-[#0A2E6E]'
+                }`}
+              >
+                Visited (Done)
+              </button>
+            </div>
+
+            {/* 1. Visit ID & 2. Date */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <FieldLabel icon={FileText} label="Visit ID" htmlFor="sv-visit-id" />
+                <input
+                  id="sv-visit-id"
+                  type="text"
+                  readOnly
+                  value={formData.callId || 'Auto'}
+                  className="w-full h-[46px] px-3 rounded-xl bg-[#F5F8FD] border border-[#DCE6F5] text-[13.5px] font-bold text-[#0A2E6E] tabular-nums focus:outline-none"
+                />
+              </div>
+              <div>
+                <FieldLabel
+                  icon={Calendar}
+                  label="Date"
+                  required
+                  htmlFor="sv-visit-date"
+                />
+                <input
+                  id="sv-visit-date"
+                  type="date"
+                  value={toDateInputValue(formData.visitDate)}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      onChange({ ...formData, visitDate: e.target.value });
+                    }
+                  }}
+                  className="w-full h-[46px] px-3 rounded-xl bg-white border border-[#CED9EA] text-[13.5px] font-medium text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3] focus:ring-2 focus:ring-[#0B6EF3]/15"
+                />
+              </div>
+            </div>
+
+            {/* 3. Dealer / Shop */}
+            <div>
+              <FieldLabel icon={Store} label="Dealer / Shop" required />
+              <button
+                type="button"
+                onClick={onOpenShopPicker}
+                className={`w-full h-[46px] px-3.5 rounded-xl bg-white border flex items-center justify-between text-left transition-colors cursor-pointer ${
+                  errors.shopName
+                    ? 'border-[#DC2626]'
+                    : 'border-[#CED9EA] hover:border-[#0B6EF3]'
+                }`}
+              >
+                <span
+                  className={`text-[14.5px] truncate ${
+                    formData.shopName
+                      ? 'text-[#0A2E6E] font-medium'
+                      : 'text-[#6B80A0]'
+                  }`}
+                >
+                  {formData.shopName || 'Select Dealer / Shop'}
+                </span>
+                <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />
+              </button>
+              {errors.shopName && (
+                <p className="mt-1 text-[12px] text-[#DC2626]">
+                  Dealer / Shop name is required
+                </p>
+              )}
+            </div>
+
+            {/* Salesman Name */}
+            <div>
+              <FieldLabel icon={User} label="Salesman Name" required />
+              <button
+                type="button"
+                onClick={lockSalesman ? undefined : onOpenSalesmanPicker}
+                disabled={lockSalesman}
+                className={`w-full h-[44px] px-3.5 rounded-xl bg-white border flex items-center justify-between text-left transition-colors cursor-pointer disabled:bg-[#F5F8FD] disabled:cursor-default ${
+                  errors.salesmanName
+                    ? 'border-[#DC2626]'
+                    : 'border-[#CED9EA] hover:border-[#0B6EF3]'
+                }`}
+              >
+                <span
+                  className={`text-[14px] truncate ${
+                    formData.salesmanName
+                      ? 'text-[#0A2E6E] font-medium'
+                      : 'text-[#6B80A0]'
+                  }`}
+                >
+                  {formData.salesmanName || 'Select Salesman'}
+                </span>
+                {!lockSalesman && (
+                  <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />
+                )}
+              </button>
+              {lockSalesman && salesmanMobile && (
+                <p className="mt-1 text-[12px] font-medium text-[#52698E] tabular-nums">
+                  Mobile: +91 {salesmanMobile}
+                </p>
+              )}
+              {errors.salesmanName && (
+                <p className="mt-1 text-[12px] text-[#DC2626]">
+                  Salesman name is required
+                </p>
+              )}
+            </div>
+
+            {/* 4. State and City */}
+            <div>
+              <FieldLabel icon={MapPin} label="State & City" required />
+              <div className="grid grid-cols-2 gap-2.5">
+                <select
+                  aria-label="Select State"
+                  value={stateCode}
+                  onChange={(e) => onStateCodeChange(e.target.value)}
+                  className="h-[46px] px-3 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+                >
+                  <option value="">Select State</option>
+                  {STATE_CODES.map((code) => (
+                    <option key={code} value={code}>
+                      {STATE_LABELS[code] || code}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Select City"
+                  value={formData.cityDistrict}
+                  onChange={(e) =>
+                    onChange({ ...formData, cityDistrict: e.target.value })
+                  }
+                  className="h-[46px] px-3 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+                >
+                  <option value="">Select City</option>
+                  {Array.from(
+                    new Set([
+                      ...(formData.cityDistrict ? [formData.cityDistrict] : []),
+                      ...cities,
+                    ])
+                  ).map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Dealer Type & Buyer Category */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <FieldLabel
+                  icon={Tag}
+                  label="Dealer Type"
+                  htmlFor="sv-dealer-type"
+                />
+                <select
+                  id="sv-dealer-type"
+                  value={formData.dealerType}
+                  onChange={(e) =>
+                    onChange({ ...formData, dealerType: e.target.value })
+                  }
+                  className="w-full h-[42px] px-2.5 rounded-xl bg-white border border-[#CED9EA] text-[13.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+                >
+                  <option value="">Select</option>
+                  {Array.from(
+                    new Set([
+                      ...(formData.dealerType ? [formData.dealerType] : []),
+                      ...DEALER_TIER_OPTIONS,
+                      'Retailer',
+                      'Distributor',
+                      'New',
+                    ])
+                  ).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel
+                  icon={Users}
+                  label="Buyer Category"
+                  htmlFor="sv-buyer-cat"
+                />
+                <select
+                  id="sv-buyer-cat"
+                  value={formData.buyerCategory}
+                  onChange={(e) =>
+                    onChange({ ...formData, buyerCategory: e.target.value })
+                  }
+                  className="w-full h-[42px] px-2.5 rounded-xl bg-white border border-[#CED9EA] text-[13.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+                >
+                  <option value="">Select</option>
+                  {Array.from(
+                    new Set([
+                      ...(formData.buyerCategory ? [formData.buyerCategory] : []),
+                      'General Trade',
+                      ...BUYER_CATEGORY_OPTIONS,
+                    ])
+                  ).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={() =>
-              onChange({ ...formData, visitStatus: 'planned' })
-            }
-            className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
-              formData.visitStatus === 'planned'
-                ? 'bg-[#0B6EF3] text-white shadow-xs'
-                : 'text-[#476088] hover:text-[#0A2E6E]'
-            }`}
+            onClick={handleNextFromStep1}
+            className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
           >
-            To Visit (Plan)
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onChange({ ...formData, visitStatus: 'completed' })
-            }
-            className={`h-9 rounded-lg text-[12.5px] font-bold transition-all cursor-pointer ${
-              formData.visitStatus !== 'planned'
-                ? 'bg-[#15803D] text-white shadow-xs'
-                : 'text-[#476088] hover:text-[#0A2E6E]'
-            }`}
-          >
-            Visited (Done)
+            <span>Next: Route &amp; Distance</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
+      )}
 
-        {/* Visit Date */}
-        <div>
-          <FieldLabel
-            icon={Calendar}
-            label="Visit Date"
-            required
-            htmlFor="sv-visit-date"
-          />
-          <input
-            id="sv-visit-date"
-            type="date"
-            value={toDateInputValue(formData.visitDate)}
-            onChange={(e) => {
-              if (e.target.value) {
-                onChange({ ...formData, visitDate: e.target.value });
-              }
+      {/* STEP 2: Route, Geo Code & Distance (KM) */}
+      {step === 2 && (
+        <div className="space-y-4">
+          <div className="px-3.5 py-3 rounded-2xl bg-[#EAF2FF] border border-[#CFE0FF] flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white text-[#0B6EF3] flex items-center justify-center shrink-0">
+              <Route className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
+                Route &amp; Distance Details
+              </h3>
+              <p className="text-[12px] text-[#476088]">
+                Select From / To geo codes &amp; distance (KM)
+              </p>
+            </div>
+          </div>
+
+          <RouteGeoPicker
+            routeFrom={formData.routeFrom || ''}
+            routeFromGeo={formData.routeFromGeo || ''}
+            routeTo={formData.routeTo || formData.shopName || ''}
+            routeToGeo={formData.routeToGeo || ''}
+            distanceKm={formData.distanceKm ?? null}
+            dealerGeo={dealerGeo}
+            dealerName={formData.shopName}
+            onNotify={onNotify}
+            onChange={(patch) => {
+              const nextFrom = patch.routeFrom ?? formData.routeFrom ?? '';
+              const nextTo = patch.routeTo ?? formData.routeTo ?? '';
+              const autoRouteName =
+                nextFrom.trim() && nextTo.trim()
+                  ? `${nextFrom.trim()} → ${nextTo.trim()}`
+                  : formData.tourRouteName;
+              onChange({
+                ...formData,
+                ...patch,
+                tourRouteName: autoRouteName,
+              });
             }}
-            className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3] focus:ring-2 focus:ring-[#0B6EF3]/15"
           />
-        </div>
 
-        {/* Salesman Name */}
-        <div>
-          <FieldLabel icon={User} label="Salesman Name" required />
-          <button
-            type="button"
-            onClick={lockSalesman ? undefined : onOpenSalesmanPicker}
-            disabled={lockSalesman}
-            className={`w-full h-[46px] px-3.5 rounded-xl bg-white border flex items-center justify-between text-left transition-colors cursor-pointer ${
-              errors.salesmanName
-                ? 'border-[#DC2626]'
-                : 'border-[#CED9EA] hover:border-[#0B6EF3]'
-            }`}
-          >
-            <span
-              className={`text-[14.5px] truncate ${
-                formData.salesmanName
-                  ? 'text-[#0A2E6E] font-medium'
-                  : 'text-[#6B80A0]'
-              }`}
-            >
-              {formData.salesmanName || 'Select Salesman'}
+          {/* Live Total Distance Green Bar (matching ExpenseWizardForm Step 3) */}
+          <div className="px-4 py-3 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] flex items-center justify-between">
+            <span className="text-[14.5px] font-bold text-[#0A2E6E]">
+              Total Distance
             </span>
-            {!lockSalesman && <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />}
-          </button>
-          {lockSalesman && salesmanMobile && (
-            <p className="mt-1.5 text-[12.5px] font-medium text-[#52698E] tabular-nums">
-              Mobile: +91 {salesmanMobile}
-            </p>
-          )}
-          {errors.salesmanName && (
-            <p className="mt-1 text-[12px] text-[#DC2626]">
-              Salesman name is required
-            </p>
-          )}
-        </div>
-
-        {/* Tour Route */}
-        <div>
-          <FieldLabel
-            icon={Route}
-            label="Tour Route"
-            required
-            htmlFor="sv-tour-route"
-          />
-          <select
-            id="sv-tour-route"
-            value={formData.tourRouteName}
-            onChange={(e) =>
-              onChange({ ...formData, tourRouteName: e.target.value })
-            }
-            className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-          >
-            <option value="">Select Tour Route</option>
-            {Array.from(
-              new Set([
-                ...(formData.tourRouteName ? [formData.tourRouteName] : []),
-                ...TOUR_ROUTE_OPTIONS,
-              ])
-            ).map((route) => (
-              <option key={route} value={route}>
-                {route}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Shop Name */}
-        <div>
-          <FieldLabel icon={Store} label="Shop Name" required />
-          <button
-            type="button"
-            onClick={onOpenShopPicker}
-            className={`w-full h-[46px] px-3.5 rounded-xl bg-white border flex items-center justify-between text-left transition-colors cursor-pointer ${
-              errors.shopName
-                ? 'border-[#DC2626]'
-                : 'border-[#CED9EA] hover:border-[#0B6EF3]'
-            }`}
-          >
-            <span
-              className={`text-[14.5px] truncate ${
-                formData.shopName
-                  ? 'text-[#0A2E6E] font-medium'
-                  : 'text-[#6B80A0]'
-              }`}
-            >
-              {formData.shopName || 'Enter or Select Shop Name'}
+            <span className="text-[17px] font-extrabold text-[#166534] tabular-nums">
+              {formData.distanceKm != null ? `${formData.distanceKm} KM` : '0 KM'}
             </span>
-            <ChevronRight className="w-4 h-4 text-[#52698E] rotate-90 shrink-0" />
-          </button>
-          {errors.shopName && (
-            <p className="mt-1 text-[12px] text-[#DC2626]">
-              Shop name is required
-            </p>
-          )}
-        </div>
+          </div>
 
-        {/* State & City */}
-        <div>
-          <FieldLabel icon={MapPin} label="State & City" required />
-          <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <FieldLabel
+              icon={Route}
+              label="Tour Route Name"
+              htmlFor="sv-tour-route"
+            />
             <select
-              aria-label="Select State"
-              value={stateCode}
-              onChange={(e) => onStateCodeChange(e.target.value)}
-              className="h-[46px] px-3 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-            >
-              <option value="">Select State</option>
-              {STATE_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {STATE_LABELS[code] || code}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Select City"
-              value={formData.cityDistrict}
+              id="sv-tour-route"
+              value={formData.tourRouteName}
               onChange={(e) =>
-                onChange({ ...formData, cityDistrict: e.target.value })
+                onChange({ ...formData, tourRouteName: e.target.value })
               }
-              className="h-[46px] px-3 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+              className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
             >
-              <option value="">Select City</option>
+              <option value="">Select Tour Route (optional)</option>
               {Array.from(
                 new Set([
-                  ...(formData.cityDistrict ? [formData.cityDistrict] : []),
-                  ...cities,
+                  ...(formData.tourRouteName ? [formData.tourRouteName] : []),
+                  ...TOUR_ROUTE_OPTIONS,
                 ])
-              ).map((city) => (
-                <option key={city} value={city}>
-                  {city}
+              ).map((route) => (
+                <option key={route} value={route}>
+                  {route}
                 </option>
               ))}
             </select>
           </div>
-        </div>
 
-        {/* Dealer Type */}
-        <div>
-          <FieldLabel
-            icon={Tag}
-            label="Dealer Type"
-            required
-            htmlFor="sv-dealer-type"
-          />
-          <select
-            id="sv-dealer-type"
-            value={formData.dealerType}
-            onChange={(e) =>
-              onChange({ ...formData, dealerType: e.target.value })
+          <div className="grid grid-cols-[auto_1fr] gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="h-[50px] px-4 rounded-xl bg-[#EAF2FF] hover:bg-[#DCEAFF] text-[#0A2E6E] text-[14px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
+            >
+              <span>Next: Outcome &amp; Order</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: Follow-up, Converted, Live Demo, Outcome, Order & Collection */}
+      {step === 3 && (
+        <div className="space-y-4">
+          <div className="px-3.5 py-3 rounded-2xl bg-[#EAF2FF] border border-[#CFE0FF] flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white text-[#0B6EF3] flex items-center justify-center shrink-0">
+              <IndianRupee className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
+                Outcome, Order &amp; Collection
+              </h3>
+              <p className="text-[12px] text-[#476088]">
+                Follow-up, converted, demo, order &amp; collection
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3.5">
+            {/* Follow-up Date */}
+            <div>
+              <FieldLabel
+                icon={Calendar}
+                label="Follow-up Date"
+                htmlFor="sv-followup-date"
+              />
+              <input
+                id="sv-followup-date"
+                type="date"
+                value={followUpDay(formData.followUpDate)}
+                min={toDateInputValue(formData.visitDate) || undefined}
+                onChange={(e) =>
+                  onChange({
+                    ...formData,
+                    followUpDate: e.target.value,
+                    followUpStatus:
+                      formData.followUpStatus ||
+                      (e.target.value ? 'Pending' : undefined),
+                  })
+                }
+                className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] font-medium text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3]"
+              />
+            </div>
+
+            {/* Converted (Yes / No) & Live Demo (Yes / No) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <FieldLabel icon={CheckCircle2} label="Converted" />
+                <div className="grid grid-cols-2 gap-2">
+                  {(['Yes', 'No'] as const).map((opt) => {
+                    const active = effectiveConverted === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => onChange({ ...formData, converted: opt })}
+                        className={`h-[44px] rounded-xl border text-[13.5px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? opt === 'Yes'
+                              ? 'bg-[#DCFCE7] border-[#15803D] text-[#15803D]'
+                              : 'bg-[#FEE2E2] border-[#DC2626] text-[#B91C1C]'
+                            : 'bg-white border-[#CED9EA] text-[#35507D] hover:bg-[#F8FBFF]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <FieldLabel icon={Monitor} label="Live Demo" />
+                <div className="grid grid-cols-2 gap-2">
+                  {(['Yes', 'No'] as const).map((opt) => {
+                    const active = formData.liveDemoShown === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() =>
+                          onChange({ ...formData, liveDemoShown: opt })
+                        }
+                        className={`h-[44px] rounded-xl border text-[13.5px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#EAF2FF] border-[#0B6EF3] text-[#0A2E6E]'
+                            : 'bg-white border-[#CED9EA] text-[#35507D] hover:bg-[#F8FBFF]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Outcome */}
+            <div>
+              <FieldLabel
+                icon={PhoneCall}
+                label="Outcome"
+                htmlFor="sv-outcome"
+              />
+              <select
+                id="sv-outcome"
+                value={formData.callOutcome}
+                onChange={(e) => {
+                  const nextOutcome = e.target.value as CallOutcome;
+                  onChange({
+                    ...formData,
+                    callOutcome: nextOutcome,
+                    ...(nextOutcome === 'Order Booked' && !formData.converted
+                      ? { converted: 'Yes' }
+                      : {}),
+                  });
+                }}
+                className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
+              >
+                <option value="">Select Outcome</option>
+                {OUTCOME_RADIO_CHOICES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Order Value (₹) & Collection (₹) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <FieldLabel
+                  icon={IndianRupee}
+                  label="Order Value (₹)"
+                  htmlFor="sv-order-value"
+                />
+                <div className="h-[46px] rounded-xl bg-white border border-[#CED9EA] focus-within:border-[#0B6EF3] flex items-center overflow-hidden">
+                  <span className="px-2.5 h-full flex items-center bg-[#F5F8FD] border-r border-[#DCE6F5] text-[14px] font-bold text-[#0A2E6E]">
+                    ₹
+                  </span>
+                  <input
+                    id="sv-order-value"
+                    type="number"
+                    min={0}
+                    value={formData.orderValuePreGst || ''}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value) || 0);
+                      onChange({
+                        ...formData,
+                        orderValuePreGst: val,
+                        ...(val > 0 && !formData.converted
+                          ? { converted: 'Yes' }
+                          : {}),
+                      });
+                    }}
+                    placeholder="0"
+                    className="flex-1 min-w-0 h-full px-2.5 text-[14.5px] font-bold text-[#0A2E6E] tabular-nums focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <FieldLabel
+                  icon={Wallet}
+                  label="Collection (₹)"
+                  htmlFor="sv-collection"
+                />
+                <div className="h-[46px] rounded-xl bg-white border border-[#CED9EA] focus-within:border-[#0B6EF3] flex items-center overflow-hidden">
+                  <span className="px-2.5 h-full flex items-center bg-[#F5F8FD] border-r border-[#DCE6F5] text-[14px] font-bold text-[#0A2E6E]">
+                    ₹
+                  </span>
+                  <input
+                    id="sv-collection"
+                    type="number"
+                    min={0}
+                    value={formData.paymentCollected || ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...formData,
+                        paymentCollected: Math.max(
+                          0,
+                          Number(e.target.value) || 0
+                        ),
+                      })
+                    }
+                    placeholder="0"
+                    className="flex-1 min-w-0 h-full px-2.5 text-[14.5px] font-bold text-[#0A2E6E] tabular-nums focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Warm Amber Summary Bar (matching ExpenseWizardForm Step 2) */}
+            <div className="px-4 py-3 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-[11px] font-bold text-[#92400E] uppercase tracking-wide">
+                  Order Value
+                </p>
+                <p className="text-[18px] font-extrabold text-[#0A2E6E] tabular-nums">
+                  {formatINR(formData.orderValuePreGst)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] font-bold text-[#92400E] uppercase tracking-wide">
+                  Collection
+                </p>
+                <p className="text-[18px] font-extrabold text-[#15803D] tabular-nums">
+                  {formatINR(formData.paymentCollected)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[auto_1fr] gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="h-[50px] px-4 rounded-xl bg-[#EAF2FF] hover:bg-[#DCEAFF] text-[#0A2E6E] text-[14px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(4)}
+              className="h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
+            >
+              <span>Next: Verification</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 4: Verification (GPS & Photo) + Summary + Save */}
+      {step === 4 && (
+        <div className="space-y-4">
+          <div className="px-3.5 py-3 rounded-2xl bg-[#EAF2FF] border border-[#CFE0FF] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white text-[#0B6EF3] flex items-center justify-center shrink-0">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-bold text-[#0A2E6E] leading-tight">
+                  Visit Verification
+                </h3>
+                <p className="text-[12px] text-[#476088]">
+                  Capture GPS location &amp; shop photo
+                </p>
+              </div>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
+                isVerified
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : formData.gpsLocation || formData.shopPhoto
+                  ? 'bg-[#FEF3C7] text-[#92400E]'
+                  : 'bg-white text-[#475569] border border-[#CFE0FF]'
+              }`}
+            >
+              {isVerified
+                ? 'Verified'
+                : formData.gpsLocation || formData.shopPhoto
+                ? 'Partial'
+                : 'Pending'}
+            </span>
+          </div>
+
+          <PhotoVerificationBlock
+            gpsValue={formData.gpsLocation}
+            locationLabel={
+              formData.locationLabel || cityStateLabel || undefined
             }
-            className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-          >
-            <option value="">Select Dealer Type</option>
-            {Array.from(
-              new Set([
-                ...(formData.dealerType ? [formData.dealerType] : []),
-                ...DEALER_TIER_OPTIONS,
-                'Retailer',
-                'Distributor',
-              ])
-            ).map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Buyer Category */}
-        <div>
-          <FieldLabel
-            icon={Users}
-            label="Buyer Category"
-            required
-            htmlFor="sv-buyer-cat"
-          />
-          <select
-            id="sv-buyer-cat"
-            value={formData.buyerCategory}
-            onChange={(e) =>
-              onChange({ ...formData, buyerCategory: e.target.value })
+            onGpsChange={(coords, label) =>
+              onChange({
+                ...formData,
+                gpsLocation: coords,
+                locationLabel: label || formData.locationLabel,
+              })
             }
-            className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-          >
-            <option value="">Select Buyer Category</option>
-            {Array.from(
-              new Set([
-                ...(formData.buyerCategory ? [formData.buyerCategory] : []),
-                'General Trade',
-                ...BUYER_CATEGORY_OPTIONS,
-              ])
-            ).map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            photoLabel="Take / Upload Shop Photo"
+            photoValue={formData.shopPhoto || ''}
+            photoAlt={formData.shopName || 'Shop verification photo'}
+            onPhotoChange={(photo) =>
+              onChange({ ...formData, shopPhoto: photo })
+            }
+            onNotify={onNotify || (() => {})}
+            requiredGps={false}
+            requiredPhoto={false}
+          />
 
-      <button
-        type="button"
-        onClick={onSave}
-        className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
-      >
-        <Save className="w-5 h-5" />
-        <span>
-          {formData.visitStatus === 'planned'
-            ? 'Save Planned Visit'
-            : 'Save Completed Visit'}
-        </span>
-      </button>
+          {/* Remarks / Notes */}
+          <div>
+            <FieldLabel
+              icon={FileText}
+              label="Remarks / Notes"
+              htmlFor="sv-final-notes"
+            />
+            <textarea
+              id="sv-final-notes"
+              rows={2}
+              maxLength={200}
+              value={formData.callNotes || ''}
+              onChange={(e) =>
+                onChange({ ...formData, callNotes: e.target.value })
+              }
+              placeholder="e.g. Dealer agreed to review quote next week."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] text-[#0A2E6E] resize-none focus:outline-none focus:border-[#0B6EF3]"
+            />
+            <p className="mt-1 text-right text-[11.5px] text-[#6B80A0] tabular-nums">
+              {(formData.callNotes || '').length} / 200
+            </p>
+          </div>
+
+          {/* Quick Review Summary Card */}
+          <div className="p-3.5 rounded-2xl bg-[#F5F8FD] border border-[#DCE6F5] space-y-1.5 text-[12.5px]">
+            <p className="font-bold text-[#0A2E6E] mb-1">Visit Summary</p>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#52698E]">Visit ID / Date</span>
+              <span className="font-semibold text-[#0A2E6E] tabular-nums">
+                #{formData.callId || 'Auto'} · {formatReadableDate(formData.visitDate)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#52698E]">Dealer / City</span>
+              <span className="font-semibold text-[#0A2E6E] truncate max-w-[60%]">
+                {formData.shopName || '—'}
+                {cityStateLabel ? ` (${cityStateLabel})` : ''}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#52698E]">Distance</span>
+              <span className="font-semibold text-[#0A2E6E] tabular-nums">
+                {formData.distanceKm != null ? `${formData.distanceKm} KM` : '—'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#52698E]">Outcome / Converted</span>
+              <span className="font-semibold text-[#0A2E6E]">
+                {formData.callOutcome || '—'} · {effectiveConverted || '—'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#52698E]">Order / Collection</span>
+              <span className="font-bold text-[#0A2E6E] tabular-nums">
+                {formatINR(formData.orderValuePreGst)} / {formatINR(formData.paymentCollected)}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[auto_1fr] gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="h-[50px] px-4 rounded-xl bg-[#EAF2FF] hover:bg-[#DCEAFF] text-[#0A2E6E] text-[14px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <button
+              type="button"
+              onClick={onSave}
+              className="h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
+            >
+              <Save className="w-5 h-5" />
+              <span>
+                {formData.visitStatus === 'planned'
+                  ? 'Save Planned Visit'
+                  : 'Save Completed Visit'}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1131,42 +1656,174 @@ export function VisitDetailsView({
       {/* Key-Value Table Card */}
       <div className="rounded-2xl bg-white border border-[#DCE6F5] fs-card-shadow divide-y divide-[#EEF3FA] overflow-hidden">
         <DetailRow
+          icon={FileText}
+          label="Visit ID"
+          value={<span className="font-bold tabular-nums">{record.callId || '—'}</span>}
+        />
+        <DetailRow
           icon={Calendar}
-          label="Visit Date"
+          label="Date"
           value={formatReadableDate(record.visitDate)}
         />
         <DetailRow
-          icon={User}
-          label="Salesman Name"
-          value={record.salesmanName || '—'}
+          icon={Store}
+          label="Dealer / Shop"
+          value={record.shopName || '—'}
         />
         <DetailRow
-          icon={Route}
-          label="Tour Route"
-          value={record.tourRouteName || '—'}
+          icon={MapPin}
+          label="State & City"
+          value={cityState || '—'}
+        />
+        <DetailRow
+          icon={User}
+          label="Salesman"
+          value={record.salesmanName || '—'}
         />
 
         {mode === 'visit' && (
           <>
             <DetailRow
-              icon={Store}
-              label="Shop Name"
-              value={record.shopName || '—'}
+              icon={Route}
+              label="Route From → To"
+              value={
+                <div className="space-y-1">
+                  <p className="font-semibold text-[#0A2E6E]">
+                    {record.routeFrom || record.routeTo
+                      ? `${record.routeFrom || 'Start'} → ${record.routeTo || 'Destination'}`
+                      : record.tourRouteName || '—'}
+                  </p>
+                  {(record.routeFromGeo || record.routeToGeo) && (
+                    <p className="text-[11.5px] text-[#52698E] tabular-nums">
+                      {record.routeFromGeo ? `From: ${record.routeFromGeo}` : ''}
+                      {record.routeFromGeo && record.routeToGeo ? ' · ' : ''}
+                      {record.routeToGeo ? `To: ${record.routeToGeo}` : ''}
+                    </p>
+                  )}
+                  {(record.routeFromGeo || record.routeToGeo || record.routeFrom || record.routeTo) && (
+                    <a
+                      href={buildGoogleMapsRouteUrl(
+                        record.routeFromGeo || record.routeFrom,
+                        record.routeToGeo || record.routeTo
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#0B6EF3] hover:underline"
+                    >
+                      Open route in Google Maps
+                    </a>
+                  )}
+                </div>
+              }
             />
             <DetailRow
-              icon={MapPin}
-              label="State & City"
-              value={cityState || '—'}
+              icon={Route}
+              label="Distance (KM)"
+              value={
+                <span className="font-bold tabular-nums">
+                  {record.distanceKm != null ? `${record.distanceKm} KM` : '—'}
+                </span>
+              }
             />
             <DetailRow
-              icon={Tag}
-              label="Dealer Type"
-              value={record.dealerType || '—'}
+              icon={Calendar}
+              label="Follow-up Date"
+              value={followUpDay(record.followUpDate) ? formatReadableDate(record.followUpDate) : '—'}
             />
             <DetailRow
-              icon={Users}
-              label="Buyer Category"
-              value={record.buyerCategory || '—'}
+              icon={CheckCircle2}
+              label="Converted"
+              value={
+                (() => {
+                  const conv =
+                    record.converted ||
+                    (record.callOutcome === 'Order Booked' || record.orderValuePreGst > 0
+                      ? 'Yes'
+                      : 'No');
+                  return (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[12px] font-bold ${
+                        conv === 'Yes'
+                          ? 'bg-[#DCFCE7] text-[#15803D]'
+                          : 'bg-[#FEE2E2] text-[#B91C1C]'
+                      }`}
+                    >
+                      {conv}
+                    </span>
+                  );
+                })()
+              }
+            />
+            <DetailRow
+              icon={Monitor}
+              label="Live Demo"
+              value={
+                <span
+                  className={`px-2.5 py-0.5 rounded-md text-[12px] font-bold ${
+                    record.liveDemoShown === 'Yes'
+                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      : 'bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                >
+                  {record.liveDemoShown || 'Not Set'}
+                </span>
+              }
+            />
+            <DetailRow
+              icon={PhoneCall}
+              label="Outcome"
+              value={
+                <span
+                  className={`px-2.5 py-0.5 rounded-md text-[12px] font-bold ${
+                    record.callOutcome === 'Order Booked'
+                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      : record.callOutcome === 'Not Interested'
+                      ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                      : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                  }`}
+                >
+                  {record.callOutcome || 'Pending'}
+                </span>
+              }
+            />
+            <DetailRow
+              icon={IndianRupee}
+              label="Order Value (₹)"
+              value={
+                <span className="font-bold tabular-nums">
+                  {formatINR(record.orderValuePreGst)}
+                </span>
+              }
+            />
+            <DetailRow
+              icon={Wallet}
+              label="Collection (₹)"
+              value={
+                <span className="font-bold tabular-nums">
+                  {formatINR(record.paymentCollected)}
+                </span>
+              }
+            />
+            <DetailRow
+              icon={Camera}
+              label="Verification"
+              value={
+                <span
+                  className={`px-2.5 py-0.5 rounded-md text-[12px] font-bold ${
+                    record.gpsLocation && record.shopPhoto
+                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      : record.gpsLocation || record.shopPhoto
+                      ? 'bg-[#FEF3C7] text-[#92400E]'
+                      : 'bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                >
+                  {record.gpsLocation && record.shopPhoto
+                    ? 'Verified'
+                    : record.gpsLocation || record.shopPhoto
+                    ? 'Partial'
+                    : 'Pending'}
+                </span>
+              }
             />
           </>
         )}
