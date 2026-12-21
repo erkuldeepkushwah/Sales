@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import {
   Check,
-  ClipboardCheck,
   Eye,
   EyeOff,
   Loader2,
@@ -89,17 +88,6 @@ export default function AuthScreen({
         <div className="relative z-10 flex-1 flex flex-col justify-center px-7 pt-10 pb-6">
           {/* Brand Header */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg ring-2 ring-[#00409D]/15 mb-3 shrink-0 bg-[#00409D]">
-              <Image
-                src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
-                alt="Tech Exchange Indore Bhopal logo"
-                width={96}
-                height={96}
-                priority
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            </div>
             <h1 className="text-[26px] font-extrabold text-[#0A2E6E] tracking-[-0.025em] leading-tight uppercase">
               Tech Exchange
             </h1>
@@ -121,26 +109,19 @@ export default function AuthScreen({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="mt-7"
             >
-              {/* Illustration Icon Badge */}
+              {/* Company Logo */}
               <div className="flex justify-center mb-4">
-                {mode === 'signup' ? (
-                  <div className="relative w-24 h-24 rounded-full bg-[#EAF2FF] flex items-center justify-center">
-                    <div className="w-16 h-16 rounded-2xl bg-white border-[2.5px] border-[#0B6EF3] flex items-center justify-center shadow-sm">
-                      <ClipboardCheck className="w-9 h-9 text-[#0B6EF3] stroke-[2]" />
-                    </div>
-                    <div className="absolute -bottom-0.5 -right-0.5 w-10 h-10 rounded-full bg-[#0B6EF3] text-white ring-4 ring-white flex items-center justify-center shadow-md">
-                      <UserPlus className="w-5 h-5 stroke-[2.2]" />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="relative w-24 h-24 rounded-full bg-[#EAF2FF] flex items-center justify-center">
-                    <div className="absolute top-3 right-3 w-10 h-10 rounded-full bg-[#BFDBFE]/70 flex items-center justify-center text-[#3B82F6]">
-                      <User className="w-5 h-5" />
-                    </div>
-                    <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-b from-[#1E88F5] to-[#0052CC] text-white flex items-center justify-center shadow-lg">
-                    </div>
-                  </div>
-                )}
+                <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg ring-2 ring-[#00409D]/15 shrink-0 bg-[#00409D]">
+                  <Image
+                    src="/assets/aistudio/file_0000000040e481fa8a76020b395b1354_c9cd6642.png"
+                    alt="Tech Exchange Indore Bhopal logo"
+                    width={96}
+                    height={96}
+                    priority
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               </div>
 
               {/* Heading */}
