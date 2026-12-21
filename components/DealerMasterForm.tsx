@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Calendar, MapPin, Minus, Plus, Save, Store } from 'lucide-react';
+import { Calendar, Minus, Plus, Save, Store } from 'lucide-react';
+import PhotoVerificationBlock from './PhotoVerificationBlock';
 import { BuyerCategory, DealerRecord, DealerTier, StateCode } from '@/lib/types';
 import {
   BUYER_CATEGORY_OPTIONS,
@@ -13,7 +14,8 @@ import {
 
 interface DealerMasterFormProps {
   formData: DealerRecord;
-  onChange: (updated: DealerRecord) => void;
+  onChange: React.Dispatch<React.SetStateAction<DealerRecord>>;
+  requireVerification?: boolean;
   onOpenCityPicker: () => void;
   onNotify: (message: string) => void;
   onSave?: () => void;
@@ -29,6 +31,7 @@ export default function DealerMasterForm({
   onChange,
   onOpenCityPicker,
   onNotify,
+  requireVerification = false,
   onSave,
   validationErrors,
 }: DealerMasterFormProps) {
@@ -36,7 +39,6 @@ export default function DealerMasterForm({
     formData.openingOutstanding.toFixed(2)
   );
   const [isEditingAmount, setIsEditingAmount] = useState(false);
-  const [locating, setLocating] = useState(false);
   const dateInputRef = useRef<HTMLInputElement>(null);
 
   const displayedOutstanding = isEditingAmount
@@ -50,34 +52,6 @@ export default function DealerMasterForm({
     );
     setOutstandingInput(next.toFixed(2));
     onChange({ ...formData, openingOutstanding: next });
-  };
-
-  const handleCaptureLocation = () => {
-    if (!navigator.geolocation) {
-      const fallback = '23.7118, 76.0154';
-      onChange({ ...formData, shopLatLong: fallback });
-      onNotify('Location captured from regional preset.');
-      return;
-    }
-
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = `${pos.coords.latitude.toFixed(
-          6
-        )}, ${pos.coords.longitude.toFixed(6)}`;
-        onChange({ ...formData, shopLatLong: coords });
-        setLocating(false);
-        onNotify('GPS coordinates captured.');
-      },
-      () => {
-        const fallback = '23.7118, 76.0154';
-        onChange({ ...formData, shopLatLong: fallback });
-        setLocating(false);
-        onNotify('Location permission blocked — filled regional coordinates.');
-      },
-      { enableHighAccuracy: true, timeout: 5000 }
-    );
   };
 
   const handleOpenDatePicker = () => {
@@ -394,34 +368,26 @@ export default function DealerMasterForm({
         </div>
       </div>
 
-      {/* Shop GPS */}
-      <div>
-        <label
-          htmlFor="field-shop-latlong"
-          className="block text-[13px] font-bold text-[#0A2E6E] mb-1.5"
-        >
-          Shop GPS Location
-        </label>
-        <div className="w-full h-[46px] bg-white border border-[#CED9EA] focus-within:border-[#0B6EF3] rounded-xl flex items-center overflow-hidden">
-          <input
-            id="field-shop-latlong"
-            type="text"
-            value={formData.shopLatLong}
-            onChange={(e) =>
-              onChange({ ...formData, shopLatLong: e.target.value })
-            }
-            className="flex-1 h-full px-3.5 text-[14.5px] text-[#0A2E6E] tabular-nums focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={handleCaptureLocation}
-            disabled={locating}
-            aria-label="Capture GPS location"
-            className="w-[46px] h-full flex items-center justify-center text-[#0B6EF3] hover:bg-[#EAF2FF] cursor-pointer"
-          >
-            <MapPin className={`w-5 h-5 ${locating ? 'animate-pulse' : ''}`} />
-          </button>
-        </div>
+      {/* Shop/dealer verification — real GPS and captured/uploaded photo */}
+      <div className="space-y-3 rounded-2xl border border-[#DCE6F5] p-3.5">
+        <h3 className="text-[15px] font-bold text-[#0A2E6E]">Shop / Dealer Verification</h3>
+        <PhotoVerificationBlock
+          gpsValue={formData.shopLatLong}
+          locationLabel={formData.locationLabel}
+          onGpsChange={(coords, label) => onChange((prev) => ({
+            ...prev, shopLatLong: coords, locationLabel: label, verifiedAt: new Date().toISOString(),
+          }))}
+          photoLabel="Shop Photo"
+          photoValue={formData.shopPhoto || ''}
+          photoAlt={formData.shopName || 'Shop photo'}
+          onPhotoChange={(photo) => onChange((prev) => ({ ...prev, shopPhoto: photo }))}
+          onNotify={onNotify}
+          requiredGps={requireVerification}
+          requiredPhoto={requireVerification}
+        />
+        {requireVerification && (
+          <p className="text-[12px] text-[#52698E]">Capture the current GPS location and add a shop photo before saving.</p>
+        )}
       </div>
 
       {/* Last Visit Date */}

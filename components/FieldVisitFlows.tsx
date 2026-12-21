@@ -537,23 +537,25 @@ export function OrderPaymentForm({
   onChange,
   onOpenShopPicker,
   onSave,
+  initiallyShowProduct = false,
 }: {
   formData: CallLogRecord;
   onChange: (updated: CallLogRecord) => void;
   onOpenShopPicker: () => void;
   onSave: () => void;
+  initiallyShowProduct?: boolean;
 }) {
-  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [showAddProduct, setShowAddProduct] = useState(initiallyShowProduct);
   const [newProdName, setNewProdName] = useState('');
   const [newProdUnit, setNewProdUnit] = useState('Unit');
   const [newProdQty, setNewProdQty] = useState(1);
-  const [newProdPrice, setNewProdPrice] = useState(500);
+  const [newProdPrice, setNewProdPrice] = useState(0);
   const [selectedChip, setSelectedChip] = useState<string>(() => {
     if (formData.paymentMode === 'Cash') return 'Cash';
     if (formData.paymentMode === 'Cheque / PDC') return 'Cheque';
     if (formData.paymentMode === 'Credit') return 'Other';
     if (formData.paymentMode === 'UPI / NEFT') return 'UPI';
-    return 'UPI';
+    return '';
   });
 
   const orderItems: OrderItem[] = useMemo(() => {
@@ -575,7 +577,7 @@ export function OrderPaymentForm({
       ...formData,
       orderItems: items,
       itemsOrdered: serialized,
-      orderValuePreGst: sum > 0 ? sum : formData.orderValuePreGst,
+      orderValuePreGst: sum,
     });
   };
 
@@ -607,7 +609,7 @@ export function OrderPaymentForm({
     syncItems(next);
     setNewProdName('');
     setNewProdQty(1);
-    setNewProdPrice(500);
+    setNewProdPrice(0);
     setShowAddProduct(false);
   };
 

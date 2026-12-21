@@ -127,6 +127,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
   const expenseSheet:Sheet={name:'Expenses',title:'Expenses and travel readings',subtitle,headers:['Expense ID','Date','Salesman','Category','Route','State','Amount (INR)','Odo start (KM)','Odo end (KM)','Distance (KM)','Fuel (INR)','Food / hotel (INR)','GPS / geocode','Map URL','Fuel bill photo URL','Remarks'],widths:[17,17,31,23,23,12,20,19,19,19,18,20,27,36,36,32],rows:expenseRows,tableName:'ExpensesTable'};
   const followupSheet:Sheet={name:'Follow-ups',title:'Follow-up schedule',subtitle:period+' | Scheduled due dates; completion status is not recorded separately.',headers:['Visit ID','Salesman','Shop','Visit date','Due date','Outcome','Next action','GPS / geocode','Shop photo URL'],widths:[17,31,28,19,19,24,32,27,36],rows:followups.map(c=>[c.callId,canonical(c.salesmanName),c.shopName,date(c.visitDate),date(c.followUpDate),c.callOutcome,c.nextAction,c.gpsLocation||'',photo(c.shopPhoto,c.callId,'Shop photo')]),tableName:'FollowupsTable'};
   const dealerSheet:Sheet={name:'Dealer Counts',title:'Assigned dealer counts',subtitle:'Current dealer master assignments (all dates).',headers:['Salesman','Assigned dealers'],widths:[34,25],rows:Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).map(name=>[name,dealers.filter(d=>canonical(d.salesmanName)===name).length]),tableName:'DealerCountsTable'};
+  const dealerVerificationSheet:Sheet={name:'Dealer Verification',title:'Shop / dealer verification',subtitle:'Current dealer master verification. GPS without verification date may be a legacy location.',headers:['Dealer ID','Shop','Salesman','City','State','GPS / geocode','Map URL','Shop photo URL','Verified date','Verification'],widths:[18,28,25,20,12,25,35,35,20,22],rows:dealers.map(d=>[d.dealerId,d.shopName,canonical(d.salesmanName),d.cityDistrict,d.stateCode,d.shopLatLong,mapLink(d.shopLatLong),photo(d.shopPhoto,d.dealerId,'Dealer shop photo'),date(d.verifiedAt),d.verifiedAt&&d.shopPhoto&&d.shopLatLong?'Verified':'Not verified']),tableName:'DealerVerificationTable'};
   const summaryRows:Cell[][]=[];
   const stats=(name:string)=>{
     const c=calls.filter(v=>canonical(v.salesmanName)===name&&isComplete(v));
@@ -172,7 +173,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const cells=formulaCells(viewer.name,nameRef);
     summary={name:'Summary',title,subtitle,headers:['Metric','Result'],widths:[40,28],rows:headers.map((h,i)=>[h,cells[i]]),tableName:'SalesSummaryTable'};
   }
-  return writeXlsx([summary,visitSheet,expenseSheet,followupSheet,dealerSheet,...(photos.rows.length?[photos]:[])]);
+  return writeXlsx([summary,visitSheet,expenseSheet,followupSheet,dealerSheet,dealerVerificationSheet,...(photos.rows.length?[photos]:[])]);
 }
 
 export function downloadSalesExcel(input:SalesReportInput){

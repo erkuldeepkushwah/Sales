@@ -31,8 +31,23 @@ function recordId(record: unknown): unknown {
 }
 
 async function writeRows(db: D1Database, key: string, rows: unknown[]): Promise<number> {
+  // Photo-bearing records can be much larger than plain dealer rows. Split by
+  // UTF-8 bytes as well as count so a single D1 value stays comfortably bounded.
   const chunks: unknown[][] = [];
-  for (let index = 0; index < rows.length; index += 200) chunks.push(rows.slice(index, index + 200));
+  const encoder = new TextEncoder();
+  let current: unknown[] = [];
+  let bytes = 2;
+  for (const row of rows) {
+    const rowBytes = encoder.encode(JSON.stringify(row) ?? 'null').length + 1;
+    if (current.length && (current.length >= 200 || bytes + rowBytes > 1_000_000)) {
+      chunks.push(current);
+      current = [];
+      bytes = 2;
+    }
+    current.push(row);
+    bytes += rowBytes;
+  }
+  if (current.length) chunks.push(current);
   if (!chunks.length) chunks.push([]);
   const statements: D1Statement[] = [db.prepare('DELETE FROM sales_meta WHERE key = ? OR substr(key, 1, length(?)) = ?').bind(key, `${key}:`, `${key}:`)];
   for (let index = 0; index < chunks.length; index++) {

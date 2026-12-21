@@ -233,6 +233,10 @@ function mapRawDealer(row: Record<string, unknown>): DealerRecord {
       row.Opening_Outstanding ?? row.openingOutstanding ?? 0
     ),
     shopLatLong: String(row.Shop_LatLong ?? row.shopLatLong ?? ''),
+    salesmanMobile: String(row.Salesman_Mobile ?? row.salesmanMobile ?? ''),
+    shopPhoto: String(row.Shop_Photo_URL ?? row.Shop_Photo ?? row.shopPhoto ?? ''),
+    verifiedAt: String(row.Verified_At ?? row.verifiedAt ?? '') || undefined,
+    locationLabel: String(row.Location_Label ?? row.locationLabel ?? '') || undefined,
     lastVisitDate: String(row.Last_Visit_Date ?? row.lastVisitDate ?? ''),
     updatedAt: String(row.Updated_At ?? row.updatedAt ?? new Date().toISOString()),
   };

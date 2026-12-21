@@ -20,6 +20,7 @@ import {
   MapPin,
   Menu,
   Pencil,
+  Package,
   Plus,
   RefreshCw,
   Search,
@@ -241,6 +242,7 @@ function createBlankDealer(): DealerRecord {
     dealerTier: '',
     openingOutstanding: 0.0,
     shopLatLong: '',
+    shopPhoto: '',
     lastVisitDate: DEFAULT_VISIT_ISO,
     updatedAt: new Date().toISOString(),
   };
@@ -345,6 +347,7 @@ export default function DealerWorkspace() {
   const [reportsTab, setReportsTab] = useState<'visits' | 'expenses' | 'routes'>('visits');
   const [mobileScreen, setMobileScreen] = useState<'list' | 'form'>('list');
   const [activeForm, setActiveForm] = useState<ActiveFormKind>('call');
+  const [productEntryOpen, setProductEntryOpen] = useState(false);
   const [detailViewMode, setDetailViewMode] = useState<
     null | 'visit' | 'order' | 'outcome'
   >(null);
@@ -581,7 +584,19 @@ export default function DealerWorkspace() {
       expenses: ExpenseRecord[];
     }) => {
       if (data.dealers.length > 0) {
-        setDealers(data.dealers);
+        setDealers((previous) => data.dealers.map((dealer) => {
+          const saved = previous.find((d) => d.id === dealer.id ||
+            (d.dealerId && d.dealerId === dealer.dealerId && d.shopName === dealer.shopName));
+          if (!saved) return dealer;
+          return {
+            ...dealer,
+            salesmanMobile: dealer.salesmanMobile || saved.salesmanMobile,
+            shopLatLong: dealer.shopLatLong || saved.shopLatLong,
+            shopPhoto: dealer.shopPhoto || saved.shopPhoto,
+            locationLabel: dealer.locationLabel || saved.locationLabel,
+            verifiedAt: dealer.verifiedAt || saved.verifiedAt,
+          };
+        }));
         const sheetShops = data.dealers.map((d) => d.shopName).filter(Boolean);
         setShops((prev) => Array.from(new Set([...sheetShops, ...prev])));
         const sheetCities = data.dealers
@@ -823,6 +838,10 @@ export default function DealerWorkspace() {
       return;
     }
 
+    if (!editingDealerId && (!dealerForm.shopLatLong.trim() || !dealerForm.verifiedAt || !dealerForm.shopPhoto)) {
+      showToast('Capture current GPS and add a shop photo before saving.');
+      return;
+    }
     setDealerErrors({});
     const now = new Date().toISOString();
     const shopTrimmed = dealerForm.shopName.trim();
@@ -840,9 +859,16 @@ export default function DealerWorkspace() {
       setCities((prev) => [cityTrimmed, ...prev]);
     }
 
-    const savedDealer: DealerRecord = editingDealerId
-      ? { ...dealerForm, cityDistrict: cityTrimmed || 'AGAR MALWA', id: editingDealerId, updatedAt: now }
-      : { ...dealerForm, cityDistrict: cityTrimmed || 'AGAR MALWA', id: `dlr-${Date.now()}`, updatedAt: now };
+    const identifiedDealer = editingDealerId ? dealerForm : applyLoggedInSalesman(dealerForm);
+    const savedDealer: DealerRecord = {
+      ...identifiedDealer,
+      shopName: shopTrimmed,
+      cityDistrict: cityTrimmed || 'AGAR MALWA',
+      id: editingDealerId || `dlr-${Date.now()}`,
+      updatedAt: now,
+      verifiedAt: identifiedDealer.shopLatLong && identifiedDealer.shopPhoto
+        ? identifiedDealer.verifiedAt : undefined,
+    };
 
     const nextDealers = editingDealerId
       ? dealers.map((d) => (d.id === editingDealerId ? savedDealer : d))
@@ -866,15 +892,22 @@ export default function DealerWorkspace() {
   const handleSaveCallRecord = (
     nextDetailMode: 'visit' | 'order' | 'outcome' | null = null
   ) => {
-    if (activeForm === 'call') {
-      const nextErrors: { shopName?: boolean; salesmanName?: boolean } = {};
-      if (!callForm.shopName.trim()) nextErrors.shopName = true;
-      if (!callForm.salesmanName.trim()) nextErrors.salesmanName = true;
-      if (Object.keys(nextErrors).length > 0) {
-        setCallErrors(nextErrors);
-        showToast('Please select Salesman Name and Shop Name.');
-        return;
-      }
+    const nextErrors: { shopName?: boolean; salesmanName?: boolean } = {};
+    if (!callForm.shopName.trim()) nextErrors.shopName = true;
+    if (!applyLoggedInSalesman(callForm).salesmanName.trim()) nextErrors.salesmanName = true;
+    if (Object.keys(nextErrors).length > 0) {
+      setCallErrors(nextErrors);
+      showToast('Please select Salesman Name and Shop Name.');
+      return;
+    }
+    if (activeForm === 'order' && !callForm.orderItems?.length && !callForm.itemsOrdered.trim() &&
+        callForm.orderValuePreGst <= 0 && callForm.paymentCollected <= 0) {
+      showToast('Add a product, an order value or a payment.');
+      return;
+    }
+    if (activeForm === 'order' && callForm.paymentCollected > 0 && !callForm.paymentMode) {
+      showToast('Please select a payment mode.');
+      return;
     }
     if (activeForm === 'outcome' && !callForm.callOutcome) {
       setCallErrors({ callOutcome: true });
@@ -883,13 +916,24 @@ export default function DealerWorkspace() {
     }
 
     setCallErrors({});
-    const identifiedCall = applyLoggedInSalesman(callForm);
+    if (activeForm === 'outcome' &&
+        ['Follow-Up Needed', 'Hot Lead / Quote Sent'].includes(callForm.callOutcome) &&
+        !callForm.followUpDate) {
+      showToast('Please select a follow-up date.');
+      return;
+    }
+    const identifiedCall = applyLoggedInSalesman<CallLogRecord>({
+      ...callForm,
+      visitStatus: activeForm === 'order' && (callForm.orderValuePreGst > 0 || callForm.paymentCollected > 0)
+        ? 'completed' : callForm.visitStatus,
+      callOutcome: activeForm === 'order' && !callForm.callOutcome
+        ? (callForm.orderValuePreGst > 0 ? 'Order Booked' : callForm.paymentCollected > 0 ? 'Payment Only' : '')
+        : callForm.callOutcome,
+    });
     const savedCall: CallLogRecord = editingCallId
       ? { ...identifiedCall, stateCode: callStateCode, id: editingCallId }
       : {
           ...identifiedCall,
-          shopName: callForm.shopName || 'Field Shop Visit',
-          salesmanName: callForm.salesmanName || salesmen[1] || 'Sales Executive',
           stateCode: callStateCode,
           id: `call-${Date.now()}`,
           createdAt: new Date().toISOString(),
@@ -1059,6 +1103,25 @@ export default function DealerWorkspace() {
 
   /* -------------------- QUICK ACTIONS & LAUNCHERS -------------------- */
 
+  const openVisitSection = (kind: 'call' | 'verification' | 'order' | 'outcome', product = false) => {
+    setDetailViewMode(null);
+    setProductEntryOpen(product);
+    setActiveForm(kind);
+    setCallErrors({});
+  };
+
+  const startQuickCall = (kind: 'order' | 'outcome', product = false) => {
+    const blank = applyLoggedInSalesman(createBlankCallLog('completed'));
+    setCallForm(kind === 'outcome' ? { ...blank, callOutcome: 'Follow-Up Needed', followUpDate: '' } : blank);
+    setCallStateCode('');
+    setEditingCallId(null);
+    setQuickSheetOpen(false);
+    setDrawerOpen(false);
+    setHubTheme(kind);
+    openVisitSection(kind, product);
+    setMobileScreen('form');
+  };
+
   const startAction = (
     action:
       | 'shop'
@@ -1077,6 +1140,7 @@ export default function DealerWorkspace() {
   ) => {
     setQuickSheetOpen(false);
     setDrawerOpen(false);
+    setProductEntryOpen(false);
 
     if (action === 'dealers') {
       setActiveTab('dealers');
@@ -1084,7 +1148,7 @@ export default function DealerWorkspace() {
       return;
     }
     if (action === 'new-dealer') {
-      setDealerForm(createBlankDealer());
+      setDealerForm(applyLoggedInSalesman(createBlankDealer()));
       setEditingDealerId(null);
       setDealerErrors({});
       setDetailViewMode(null);
@@ -1162,7 +1226,7 @@ export default function DealerWorkspace() {
   };
 
   const handleAddNewDealer = () => {
-    setDealerForm(createBlankDealer());
+    setDealerForm(applyLoggedInSalesman(createBlankDealer()));
     setEditingDealerId(null);
     setDealerErrors({});
     setDetailViewMode(null);
@@ -1171,6 +1235,7 @@ export default function DealerWorkspace() {
   };
 
   const handleAddNewVisit = (status: 'planned' | 'completed' = 'planned') => {
+    setProductEntryOpen(false);
     setCallForm(applyLoggedInSalesman(createBlankCallLog(status)));
     setCallStateCode('');
     setEditingCallId(null);
@@ -1185,6 +1250,7 @@ export default function DealerWorkspace() {
     dealer: DealerRecord,
     status: 'planned' | 'completed' = 'completed'
   ) => {
+    setProductEntryOpen(false);
     setCallForm({
       ...applyLoggedInSalesman(createBlankCallLog(status)),
       shopName: dealer.shopName,
@@ -1193,7 +1259,7 @@ export default function DealerWorkspace() {
       cityDistrict: dealer.cityDistrict,
       dealerType: dealer.dealerTier,
       buyerCategory: dealer.buyerCategory,
-      gpsLocation: dealer.shopLatLong,
+      gpsLocation: '',
     });
     setCallStateCode(dealer.stateCode || '');
     setEditingCallId(null);
@@ -1231,6 +1297,7 @@ export default function DealerWorkspace() {
   };
 
   const handleSelectCallLog = (call: CallLogRecord) => {
+    setProductEntryOpen(false);
     setCallForm(applyLoggedInSalesman({ ...call }));
     setCallStateCode(call.stateCode || '');
     setEditingCallId(call.id);
@@ -1267,7 +1334,10 @@ export default function DealerWorkspace() {
         cityDistrict: matchedDealer?.cityDistrict || prev.cityDistrict,
         dealerType: matchedDealer?.dealerTier || prev.dealerType,
         buyerCategory: matchedDealer?.buyerCategory || prev.buyerCategory,
-        gpsLocation: matchedDealer?.shopLatLong || prev.gpsLocation,
+        gpsLocation: prev.shopName === selected ? prev.gpsLocation : '',
+        shopPhoto: prev.shopName === selected ? prev.shopPhoto : '',
+        locationLabel: prev.shopName === selected ? prev.locationLabel : '',
+        verifiedAt: prev.shopName === selected ? prev.verifiedAt : undefined,
         salesmanName: isAdmin
           ? matchedDealer?.salesmanName || prev.salesmanName
           : loggedInSalesmanName,
@@ -1886,18 +1956,19 @@ export default function DealerWorkspace() {
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5 pt-1">
                       {[
-                        { id: 'visit' as const, label: 'Plan New Visit', icon: MapPin },
-                        { id: 'verification' as const, label: 'Visit Verification', icon: Camera },
-                        { id: 'order' as const, label: 'Order & Payment', icon: ShoppingCart },
-                        { id: 'outcome' as const, label: 'Visit Outcome', icon: Calendar },
-                        { id: 'expense' as const, label: 'Add Expense', icon: IndianRupee },
+                        { id: 'followup', label: 'Follow-up', icon: Calendar, onClick: () => startQuickCall('outcome') },
+                        { id: 'visit', label: 'Visit', icon: MapPin, onClick: () => startAction('visit') },
+                        { id: 'product', label: 'Product', icon: Package, onClick: () => startQuickCall('order', true) },
+                        { id: 'expense', label: 'Expenses', icon: IndianRupee, onClick: () => startAction('expense') },
+                        { id: 'new-dealer', label: 'New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
+                        { id: 'order', label: 'Order & Payment', icon: ShoppingCart, onClick: () => startQuickCall('order') },
                       ].map((item) => {
                         const Icon = item.icon;
                         return (
                           <button
                             key={item.id}
                             type="button"
-                            onClick={() => startAction(item.id)}
+                            onClick={item.onClick}
                             className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
                           >
                             <div className="w-9 h-9 rounded-xl bg-[#0B6EF3] text-white flex items-center justify-center shrink-0">
@@ -1909,21 +1980,6 @@ export default function DealerWorkspace() {
                           </button>
                         );
                       })}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickSheetOpen(false);
-                          handleAddNewDealer();
-                        }}
-                        className="p-3 rounded-2xl bg-[#F5F8FD] hover:bg-[#EAF2FF] border border-[#DCE6F5] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
-                      >
-                        <div className="w-9 h-9 rounded-xl bg-[#0B357A] text-white flex items-center justify-center shrink-0">
-                          <Store className="w-4 h-4" />
-                        </div>
-                        <span className="text-[13px] font-bold text-[#0A2E6E] leading-tight">
-                          New Shop / Dealer
-                        </span>
-                      </button>
                     </div>
                   )}
                 </motion.div>
@@ -2302,17 +2358,20 @@ export default function DealerWorkspace() {
                 { id: 'dealer', label: 'Shop / Dealer' },
                 { id: 'call', label: 'New Visit' },
                 { id: 'verification', label: 'Verification' },
-                { id: 'order', label: 'Order & Payment' },
-                { id: 'outcome', label: 'Outcome' },
+                { id: 'order', label: 'Product', product: true },
+                { id: 'order', label: 'Order & Payment', product: false },
+                { id: 'outcome', label: 'Follow-up' },
                 { id: 'expense', label: 'Expense Report' },
               ] as const
             ).map((tab) => {
-              const active = !detailViewMode && activeForm === tab.id;
+              const product = Boolean('product' in tab && tab.product);
+              const active = !detailViewMode && activeForm === tab.id && (tab.id !== 'order' || productEntryOpen === product);
               return (
                 <button
-                  key={tab.id}
+                  key={tab.label}
                   type="button"
                   onClick={() => {
+                    setProductEntryOpen(product);
                     setDetailViewMode(null);
                     setActiveForm(tab.id);
                     if (tab.id === 'expense') setExpenseStep(1);
@@ -2329,6 +2388,23 @@ export default function DealerWorkspace() {
             })}
           </div>
 
+          {/* Visit subforms reuse the same draft / saved visit on mobile and desktop. */}
+          {!detailViewMode && ['call', 'verification', 'order', 'outcome'].includes(activeForm) && (
+            <div className="lg:hidden flex gap-1.5 p-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0" aria-label="Visit workflow">
+              {([
+                { kind: 'call', label: 'Visit', product: false },
+                { kind: 'verification', label: 'Verification', product: false },
+                { kind: 'order', label: 'Product', product: true },
+                { kind: 'order', label: 'Order & Payment', product: false },
+                { kind: 'outcome', label: 'Follow-up', product: false },
+              ] as const).map(({ kind, label, product }) => (
+                <button key={label} type="button" onClick={() => openVisitSection(kind, product)}
+                  className={`px-3 py-2 rounded-lg text-[12px] font-bold whitespace-nowrap shrink-0 ${activeForm === kind && (kind !== 'order' || productEntryOpen === product) ? 'bg-[#0B357A] text-white' : 'text-[#476088] bg-white border border-[#DCE6F5]'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {/* Scrollable Form / Detail Body */}
           <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-4 bg-white">
             {detailViewMode ? (
@@ -2386,6 +2462,8 @@ export default function DealerWorkspace() {
               />
             ) : activeForm === 'order' ? (
               <OrderPaymentForm
+                key={`${callForm.callId}:${productEntryOpen}`}
+                initiallyShowProduct={productEntryOpen}
                 formData={callForm}
                 onChange={setCallForm}
                 onOpenShopPicker={() => setActiveModal('shop')}
@@ -2420,6 +2498,7 @@ export default function DealerWorkspace() {
                 onNotify={showToast}
                 onSave={handleSaveDealer}
                 validationErrors={dealerErrors}
+                requireVerification={!editingDealerId}
               />
             )}
           </div>

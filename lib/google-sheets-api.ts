@@ -26,6 +26,10 @@ export const DEALER_HEADERS = [
   'Shop_LatLong',
   'Last_Visit_Date',
   'Updated_At',
+  'Salesman_Mobile',
+  'Shop_Photo_URL',
+  'Verified_At',
+  'Location_Label',
 ];
 
 export const CALL_HEADERS = [
@@ -240,7 +244,7 @@ export async function readAllFromSpreadsheet(
   const { title } = await ensureSpreadsheetTabs(accessToken, spreadsheetId);
 
   const ranges = [
-    encodeURIComponent(`'${SHEET_TABS.DEALERS}'!A1:P`),
+    encodeURIComponent(`'${SHEET_TABS.DEALERS}'!A1:T`),
     encodeURIComponent(`'${SHEET_TABS.CALLS}'!A1:W`),
     encodeURIComponent(`'${SHEET_TABS.EXPENSES}'!A1:O`),
   ]
@@ -278,6 +282,10 @@ export async function readAllFromSpreadsheet(
       dealerTier: (r.Dealer_Tier || r.dealerTier || '') as DealerRecord['dealerTier'],
       openingOutstanding: Number(r.Opening_Outstanding || r.openingOutstanding || 0),
       shopLatLong: r.Shop_LatLong || r.shopLatLong || '',
+      salesmanMobile: r.Salesman_Mobile || r.salesmanMobile || '',
+      shopPhoto: r.Shop_Photo_URL || r.Shop_Photo || r.shopPhoto || '',
+      verifiedAt: r.Verified_At || r.verifiedAt || undefined,
+      locationLabel: r.Location_Label || r.locationLabel || undefined,
       lastVisitDate: r.Last_Visit_Date || r.lastVisitDate || '',
       updatedAt: r.Updated_At || r.updatedAt || new Date().toISOString(),
     }));
@@ -361,6 +369,10 @@ function dealerToValues(d: DealerRecord): (string | number)[] {
     d.shopLatLong,
     d.lastVisitDate,
     d.updatedAt,
+    d.salesmanMobile || '',
+    /^https?:\/\//i.test(d.shopPhoto || '') ? d.shopPhoto! : '',
+    d.verifiedAt || '',
+    d.locationLabel || '',
   ];
 }
 
@@ -422,7 +434,7 @@ export async function writeAllToSpreadsheet(
   await ensureSpreadsheetTabs(accessToken, spreadsheetId);
 
   const clearRanges = [
-    `'${SHEET_TABS.DEALERS}'!A1:P`,
+    `'${SHEET_TABS.DEALERS}'!A1:T`,
     `'${SHEET_TABS.CALLS}'!A1:W`,
     `'${SHEET_TABS.EXPENSES}'!A1:O`,
   ];

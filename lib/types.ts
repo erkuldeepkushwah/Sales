@@ -49,6 +49,9 @@ export interface DealerRecord {
   dealerTier: DealerTier;
   openingOutstanding: number;
   shopLatLong: string;
+  shopPhoto?: string;
+  locationLabel?: string;
+  verifiedAt?: string;
   lastVisitDate: string; // ISO string
   updatedAt: string;
 }
