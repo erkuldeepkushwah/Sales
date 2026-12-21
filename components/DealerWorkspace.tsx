@@ -1166,6 +1166,7 @@ export default function DealerWorkspace() {
       | 'visits-pending'
       | 'visits-completed'
       | 'verification'
+      | 'product'
       | 'order'
       | 'outcome'
       | 'expense'
@@ -1178,6 +1179,11 @@ export default function DealerWorkspace() {
     setProductEntryOpen(false);
     setQuickFollowUp(false);
 
+    if (action === 'product') {
+      startQuickCall('order', true);
+      setHubTheme('product');
+      return;
+    }
     if (action === 'outcome') {
       startQuickCall('outcome');
       return;
@@ -2336,17 +2342,12 @@ export default function DealerWorkspace() {
                   ) : (
                     <div className="p-3 space-y-1 flex-1 overflow-y-auto">
                       {[
-                        { label: 'Home Dashboard', icon: Home, onClick: () => { setActiveTab('home'); setDrawerOpen(false); } },
                         { label: 'Shop / Dealer List', icon: Store, onClick: () => startAction('dealers') },
-                        { label: 'Visits (To Visit / Done)', icon: MapPin, onClick: () => startAction('visits') },
-                        { label: 'Add New Visit', icon: Plus, onClick: () => startAction('visit') },
-                        { label: 'Add New Shop / Dealer', icon: Store, onClick: () => startAction('new-dealer') },
-                        { label: 'Visit Verification', icon: Camera, onClick: () => startAction('verification') },
-                        { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startAction('order') },
-                        { label: 'Visit Outcome & Follow-up', icon: Calendar, onClick: () => startAction('outcome') },
-                        { label: 'Expense & Tour Report', icon: IndianRupee, onClick: () => startAction('expense') },
+                        { label: 'Visits', icon: MapPin, onClick: () => startAction('visits') },
+                        { label: 'Order & Payment', icon: ShoppingCart, onClick: () => startQuickCall('order') },
+                        { label: 'Follow-up', icon: Calendar, onClick: () => startQuickCall('outcome') },
+                        { label: 'Expense', icon: IndianRupee, onClick: () => startAction('expense') },
                         { label: 'Reports & Summary', icon: BarChart3, onClick: () => startAction('reports') },
-                        { label: 'Profile & Sync', icon: UserIcon, onClick: () => { setActiveTab('profile'); setDrawerOpen(false); } },
                       ].map((item) => {
                         const Icon = item.icon;
                         return (
@@ -2492,58 +2493,32 @@ export default function DealerWorkspace() {
             </div>
           </header>
 
-          {/* Desktop Quick Workflow Tabs */}
-          <div className="hidden lg:flex items-center gap-1.5 px-4 py-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0">
-            {(
-              [
-                { id: 'dealer', label: 'Shop / Dealer' },
-                { id: 'call', label: 'New Visit' },
-                { id: 'verification', label: 'Verification' },
-                { id: 'order', label: 'Product', product: true },
-                { id: 'order', label: 'Order & Payment', product: false },
-                { id: 'outcome', label: 'Follow-up' },
-                { id: 'expense', label: 'Expense Report' },
-              ] as const
-            ).map((tab) => {
-              const product = Boolean('product' in tab && tab.product);
-              const active = !detailViewMode && activeForm === tab.id && (tab.id !== 'order' || productEntryOpen === product);
-              return (
-                <button
-                  key={tab.label}
-                  type="button"
-                  onClick={() => {
-                    setProductEntryOpen(product);
-                    setDetailViewMode(null);
-                    setActiveForm(tab.id);
-                    if (tab.id === 'expense') setExpenseStep(1);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#0B357A] text-white shadow-xs'
-                      : 'text-[#476088] hover:bg-[#E4EEFC] hover:text-[#0A2E6E]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Visit subforms reuse the same draft / saved visit on mobile and desktop. */}
+          {/* Form Pages Top Filters (Visit / Outcome workflow) — consistent on mobile & desktop */}
           {!detailViewMode && ['call', 'verification', 'order', 'outcome'].includes(activeForm) && (
-            <div className="lg:hidden flex gap-1.5 p-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0" aria-label="Visit workflow">
+            <div className="flex items-center gap-1.5 px-3 py-2 bg-[#F5F8FD] border-b border-[#E6ECF5] overflow-x-auto shrink-0" aria-label="Visit workflow">
               {([
                 { kind: 'call', label: 'Visit', product: false },
                 { kind: 'verification', label: 'Verification', product: false },
                 { kind: 'order', label: 'Product', product: true },
                 { kind: 'order', label: 'Order & Payment', product: false },
                 { kind: 'outcome', label: 'Follow-up', product: false },
-              ] as const).map(({ kind, label, product }) => (
-                <button key={label} type="button" onClick={() => openVisitSection(kind, product)}
-                  className={`px-3 py-2 rounded-lg text-[12px] font-bold whitespace-nowrap shrink-0 ${activeForm === kind && (kind !== 'order' || productEntryOpen === product) ? 'bg-[#0B357A] text-white' : 'text-[#476088] bg-white border border-[#DCE6F5]'}`}>
-                  {label}
-                </button>
-              ))}
+              ] as const).map(({ kind, label, product }) => {
+                const active = activeForm === kind && (kind !== 'order' || productEntryOpen === product);
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => openVisitSection(kind, product)}
+                    className={`px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#0B357A] text-white shadow-xs'
+                        : 'text-[#476088] bg-white border border-[#DCE6F5] hover:bg-[#E4EEFC] hover:text-[#0A2E6E]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           )}
           {/* Scrollable Form / Detail Body */}

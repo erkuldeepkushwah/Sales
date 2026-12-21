@@ -43,6 +43,7 @@ interface FieldSalesHomeProps {
       | 'visits-pending'
       | 'visits-completed'
       | 'verification'
+      | 'product'
       | 'order'
       | 'outcome'
       | 'expense'
@@ -63,6 +64,7 @@ const HUB_THEMES: Record<
       | 'dealers'
       | 'visit'
       | 'verification'
+      | 'product'
       | 'order'
       | 'outcome'
       | 'expense';
@@ -89,6 +91,13 @@ const HUB_THEMES: Record<
     image: '/images/banner_visit_verification.jpg',
     primaryAction: 'verification',
   },
+  product: {
+    pill: 'Product',
+    title: 'Products & Order Items',
+    subtitle: 'Add products, qty & pricing directly into an order',
+    image: '/images/banner_order_payment.jpg',
+    primaryAction: 'product',
+  },
   order: {
     pill: 'Order',
     title: 'Order & Payment',
@@ -97,7 +106,7 @@ const HUB_THEMES: Record<
     primaryAction: 'order',
   },
   outcome: {
-    pill: 'Outcome',
+    pill: 'Follow-up',
     title: 'Visit Outcome & Follow-up',
     subtitle: 'Capture call outcome, set follow-up and next action',
     image: '/images/banner_visit_outcome.jpg',
@@ -114,10 +123,10 @@ const HUB_THEMES: Record<
 
 const HUB_ORDER: HomeHubTheme[] = [
   'shop',
-  'visit',
-  'verification',
-  'order',
   'outcome',
+  'visit',
+  'product',
+  'order',
   'expense',
 ];
 
@@ -215,6 +224,11 @@ export default function FieldSalesHome({
       dealers.map((d) => (d.cityDistrict || '').trim().toUpperCase()).filter(Boolean)
     ).size;
 
+    const productItemsCount = callLogs.reduce(
+      (sum, c) => sum + (c.orderItems?.length || (c.itemsOrdered?.trim() ? 1 : 0)),
+      0
+    );
+
     return {
       visitsDisplay: todayVisits > 0 ? todayVisits : completedVisitsCount,
       completedVisitsCount,
@@ -223,6 +237,7 @@ export default function FieldSalesHome({
       totalToVisitCount: plannedVisitsCount + pendingDealersCount,
       uniqueCitiesCount,
       ordersCount,
+      productItemsCount,
       totalOrderValue,
       totalPaymentCollected,
       verifiedVisits,
@@ -278,6 +293,30 @@ export default function FieldSalesHome({
           label: 'Verified Visits',
           value: String(stats.verifiedVisits),
           icon: MapPin,
+        },
+      ];
+    }
+    if (hubTheme === 'product') {
+      return [
+        {
+          label: 'Total Orders',
+          value: String(stats.ordersCount),
+          icon: ShoppingCart,
+        },
+        {
+          label: 'Product Entries',
+          value: String(stats.productItemsCount),
+          icon: ClipboardList,
+        },
+        {
+          label: 'Order Value',
+          value: formatINR(stats.totalOrderValue),
+          icon: IndianRupee,
+        },
+        {
+          label: 'Payment Collected',
+          value: formatINR(stats.totalPaymentCollected),
+          icon: Wallet,
         },
       ];
     }
@@ -375,6 +414,7 @@ export default function FieldSalesHome({
         | 'visits-pending'
         | 'visits-completed'
         | 'verification'
+        | 'product'
         | 'order'
         | 'outcome'
         | 'expense'
@@ -434,6 +474,34 @@ export default function FieldSalesHome({
           id: 'outcome',
           title: 'Visit Outcome & Follow-up',
           subtitle: 'Call outcome, next action & remarks',
+          icon: Calendar,
+        },
+        {
+          id: 'reports',
+          title: 'Reports',
+          subtitle: 'Visit, order & follow-up reports',
+          icon: BarChart3,
+        }
+      );
+    } else if (hubTheme === 'product') {
+      items.push(
+        {
+          id: 'product',
+          title: 'Add Product Entry',
+          subtitle: 'Pick items, quantity & unit price',
+          icon: ClipboardList,
+          featured: true,
+        },
+        {
+          id: 'order',
+          title: 'Order & Payment',
+          subtitle: 'Add order, payment & dispatch',
+          icon: ShoppingCart,
+        },
+        {
+          id: 'outcome',
+          title: 'Visit Outcome & Follow-up',
+          subtitle: 'Add outcome, next action & remarks',
           icon: Calendar,
         },
         {
@@ -558,7 +626,12 @@ export default function FieldSalesHome({
     }
 
     return items;
-  }, [hubTheme, dealers.length, stats.completedVisitsCount, stats.totalToVisitCount]);
+  }, [
+    hubTheme,
+    dealers.length,
+    stats.completedVisitsCount,
+    stats.totalToVisitCount,
+  ]);
 
   return (
     <div className="flex-1 overflow-y-auto fs-scroll px-4 pt-2 pb-28 bg-white">

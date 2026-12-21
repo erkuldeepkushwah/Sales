@@ -158,6 +158,7 @@ export type HomeHubTheme =
   | 'shop'
   | 'visit'
   | 'verification'
+  | 'product'
   | 'order'
   | 'outcome'
   | 'expense';
