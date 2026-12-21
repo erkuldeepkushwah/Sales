@@ -239,14 +239,14 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     };
     const compactVisits:Sheet={
       name:'Visits',title:viewer.name+' visit details',subtitle:'Visits',
-      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,freezeColumns:1,titleHeight:18,subtitleHeight:18,headerHeight:16,metaHeight:16,rowHeight:15.95,
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:1,freezeRows:6,freezeColumns:0,titleHeight:18,subtitleHeight:18,headerHeight:16,metaHeight:16,rowHeight:15.95,
       headers:['Visit ID','Date','Dealer / shop','City','Route','Distance (KM)','Follow-up date','Converted','Live demo','Outcome','Order value (₹)','Collection (₹)','GPS / geo code','Google Maps URL','Shop image URL / data','Odo start (KM)','Odo end (KM)','Tour GPS / geo code','Tour Maps URL','Fuel bill image URL / data','Route from','From geo code','Route to','To geo code','Route map URL'],
       widths:[17,18,27,18,20,16,22,16,16,22,22,21,25,36,36,17,17,25,36,36,22,22,22,22,36],
       rows:visitRows,tableName:'VisitsTable'
     };
     const compactExpenses:Sheet={
       name:'Expenses',title:viewer.name+' expenses',subtitle:'Expenses',
-      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,rowHeight:15.95,
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:1,freezeRows:6,freezeColumns:0,rowHeight:15.95,
       headers:['Expense ID','Date','Category','Amount (₹)','Distance (KM)','Route / remarks','Odo start (KM)','Odo end (KM)','GPS / geo code','Google Maps URL','Fuel bill image URL / data','Route from','From geo code','Route to','To geo code','Route map URL'],
       widths:[17,18,22,20,20,27,17,17,25,36,36,22,22,22,22,36],
       rows:expenseRows,tableName:'ExpensesTable'
