@@ -132,6 +132,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       put(`xl/tables/table${n}.xml`,`<table xmlns="${ns}" id="${n}" name="${sheet.tableName}" displayName="${sheet.tableName}" ref="${range}" totalsRowShown="0"><autoFilter ref="${range}"/><tableColumns count="${sheet.headers.length}">${sheet.headers.map((h,i)=>`<tableColumn id="${i+1}" name="${xml(h)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`);
       override(`xl/tables/table${n}.xml`,'spreadsheetml.table');
     }
+    const pane=freezeColumns||freezeRows?`${pane}`:'';
     let drawing='';
     if(sheet.images?.length){
       const id=`rId${refs.length+1}`;refs.push(relationship(id,'drawing',`../drawings/drawing${n}.xml`));
