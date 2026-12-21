@@ -18,7 +18,7 @@ export interface Sheet {
   notes?: string[];
   tableName?: string;
   images?: { row: number; bytes: Uint8Array; extension: 'jpg' | 'png' }[];
-  titleRow?: number; subtitleRow?: number; headerRow?: number; firstColumn?: number; freezeRows?: number; noteStartRow?: number;
+  titleRow?: number; subtitleRow?: number; headerRow?: number; firstColumn?: number; freezeRows?: number; freezeColumns?: number; noteStartRow?: number; titleHeight?: number; subtitleHeight?: number; headerHeight?: number; metaHeight?: number;
 }
 export const styles = { text: 0, title: 1, subtitle: 2, header: 3, date: 4, money: 5, percent: 6, link: 7, number: 8 };
 const enc = new TextEncoder();
@@ -99,7 +99,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
   override('xl/workbook.xml','spreadsheetml.sheet.main');
   put('xl/_rels/workbook.xml.rels',relationships([...sheets.map((_,i)=>relationship(`rId${i+1}`,'worksheet',`worksheets/sheet${i+1}.xml`)),relationship(`rId${sheets.length+1}`,'styles','styles.xml')]));
   sheets.forEach((sheet,index)=>{
-    const n=index+1, firstColumn=sheet.firstColumn??1, titleRow=sheet.titleRow??1, subtitleRow=sheet.subtitleRow??2, headerRow=sheet.headerRow??5, freezeRows=sheet.freezeRows??(headerRow-1), last=column(firstColumn+sheet.headers.length-2), first=column(firstColumn-1), sheetRows=sheet.rows;
+    const n=index+1, firstColumn=sheet.firstColumn??1, titleRow=sheet.titleRow??1, subtitleRow=sheet.subtitleRow??2, headerRow=sheet.headerRow??5, freezeRows=sheet.freezeRows??(headerRow-1), freezeColumns=sheet.freezeColumns??(firstColumn-1), last=column(firstColumn+sheet.headers.length-2), first=column(firstColumn-1), sheetRows=sheet.rows;
     const endRow=headerRow+Math.max(1,sheetRows.length), range=`${first}${headerRow}:${last}${endRow}`;
     const links:string[]=[], refs:string[]=[];
     const cell=(value:Cell,r:number,c:number,style=0)=>{
@@ -116,7 +116,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(String(data).slice(0,32767))}</t></is></c>`;
     };
     const row=(r:number,cells:Cell[],style=0,height=18)=>`<row r="${r}" ht="${height}" customHeight="1">${cells.map((v,c)=>cell(v,r,c,style)).join('')}</row>`;
-    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,Array.from({length:firstColumn-1},()=>'' ).concat(m.cells),0,20));
+    const metaXml=(sheet.metaRows||[]).map(m=>row(m.row,Array.from({length:firstColumn-1},()=>'' ).concat(m.cells),0,sheet.metaHeight??20));
     const noteStart=sheet.noteStartRow??(endRow+(sheet.footer?2:1));
     const noteRows=(sheet.notes||[]).map((note,i)=>row(noteStart+i,Array.from({length:firstColumn-1},()=>'' ).concat([note]),2,22));
     const lastRow=noteRows.length?noteStart+noteRows.length-1:endRow+(sheet.footer?1:0);
@@ -124,7 +124,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
     const titleCells=Array.from({length:firstColumn-1},()=>'' ).concat([sheet.title]);
     const subtitleCells=Array.from({length:firstColumn-1},()=>'' ).concat([sheet.subtitle]);
     const headerCells=Array.from({length:firstColumn-1},()=>'' ).concat(sheet.headers);
-    const rows=[row(titleRow,titleCells,1,26),row(subtitleRow,subtitleCells,2,22),...metaXml,row(headerRow,headerCells,3,32),...sheetRows.map((v,i)=>row(headerRow+i+1,Array.from({length:firstColumn-1},()=>'' ).concat(v),0,sheet.images?.some(im=>im.row===headerRow+i+1)?140:(sheet.rowHeight??30))),...(sheet.footer?[row(endRow+1,Array.from({length:firstColumn-1},()=>'' ).concat(sheet.footer),3,30)]:[]),...noteRows];
+    const rows=[row(titleRow,titleCells,1,sheet.titleHeight??26),row(subtitleRow,subtitleCells,2,sheet.subtitleHeight??22),...metaXml,row(headerRow,headerCells,3,sheet.headerHeight??32),...sheetRows.map((v,i)=>row(headerRow+i+1,Array.from({length:firstColumn-1},()=>'' ).concat(v),0,sheet.images?.some(im=>im.row===headerRow+i+1)?140:(sheet.rowHeight??30))),...(sheet.footer?[row(endRow+1,Array.from({length:firstColumn-1},()=>'' ).concat(sheet.footer),3,30)]:[]),...noteRows];
     let table='';
     if(sheet.tableName){
       const id=`rId${refs.length+1}`;refs.push(relationship(id,'table',`../tables/table${n}.xml`));
@@ -145,7 +145,7 @@ export function writeXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
       put(`xl/drawings/drawing${n}.xml`,`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${rel}">${anchors.join('')}</xdr:wsDr>`);
       put(`xl/drawings/_rels/drawing${n}.xml.rels`,relationships(imageRels));override(`xl/drawings/drawing${n}.xml`,'drawing');
     }
-    put(`xl/worksheets/sheet${n}.xml`,`<worksheet xmlns="${ns}" xmlns:r="${rel}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="${firstColumn-1}" ySplit="${freezeRows}" topLeftCell="${column(firstColumn-1)}${freezeRows+1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${sheet.widths.map((w,i)=>`<col min="${firstColumn+i}" max="${firstColumn+i}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${2+noteMerges.length}"><mergeCell ref="${first}${titleRow}:${last}${titleRow}"/><mergeCell ref="${first}${subtitleRow}:${last}${subtitleRow}"/>${noteMerges.join('')}</mergeCells>${links.length?`<hyperlinks>${links.join('')}</hyperlinks>`:''}<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${drawing}${table}</worksheet>`);
+    put(`xl/worksheets/sheet${n}.xml`,`<worksheet xmlns="${ns}" xmlns:r="${rel}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="${freezeColumns}" ySplit="${freezeRows}" topLeftCell="${column(freezeColumns)}${freezeRows+1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${(firstColumn>1?'<col min="1" max="1" width="2.875" customWidth="1"/>':'')+sheet.widths.map((w,i)=>`<col min="${firstColumn+i}" max="${firstColumn+i}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${2+noteMerges.length}"><mergeCell ref="${first}${titleRow}:${last}${titleRow}"/><mergeCell ref="${first}${subtitleRow}:${last}${subtitleRow}"/>${noteMerges.join('')}</mergeCells>${links.length?`<hyperlinks>${links.join('')}</hyperlinks>`:''}<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${drawing}${table}</worksheet>`);
     if(refs.length)put(`xl/worksheets/_rels/sheet${n}.xml.rels`,relationships(refs));
     override(`xl/worksheets/sheet${n}.xml`,'spreadsheetml.worksheet');
   });
