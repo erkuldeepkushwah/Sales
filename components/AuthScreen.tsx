@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Lock,
   LogIn,
   MapPin,
   Phone,
@@ -139,7 +138,6 @@ export default function AuthScreen({
                       <User className="w-5 h-5" />
                     </div>
                     <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-b from-[#1E88F5] to-[#0052CC] text-white flex items-center justify-center shadow-lg">
-                      <Lock className="w-7 h-7 stroke-[2.2]" />
                     </div>
                   </div>
                 )}
@@ -206,7 +204,6 @@ export default function AuthScreen({
                 </div>
 
                 <div className="relative">
-                  <Lock className="w-[18px] h-[18px] text-[#35507D] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -219,7 +216,7 @@ export default function AuthScreen({
                     autoComplete={
                       mode === 'signup' ? 'new-password' : 'current-password'
                     }
-                    className="w-full h-[50px] pl-11 pr-12 rounded-2xl bg-white border border-[#CED9EA] text-[15px] font-medium text-[#0A2E6E] placeholder:text-[#7A8FA8] focus:outline-none focus:border-[#0B6EF3] focus:ring-2 focus:ring-[#0B6EF3]/15 transition-all"
+                    className="w-full h-[50px] pl-4 pr-12 rounded-2xl bg-white border border-[#CED9EA] text-[15px] font-medium text-[#0A2E6E] placeholder:text-[#7A8FA8] focus:outline-none focus:border-[#0B6EF3] focus:ring-2 focus:ring-[#0B6EF3]/15 transition-all"
                   />
                   <button
                     type="button"
