@@ -1,5 +1,6 @@
 'use client';
 
+import { isPendingFollowUp } from '@/lib/follow-ups';
 import React, { useMemo } from 'react';
 import {
   BarChart3,
@@ -161,12 +162,7 @@ export default function FieldSalesHome({
         c.orderValuePreGst > 0 &&
         (!c.dispatchSent || c.dispatchSent.toLowerCase().includes('pending'))
     ).length;
-    const followUpsCount = callLogs.filter(
-      (c) =>
-        Boolean(c.followUpDate) ||
-        c.callOutcome === 'Follow-Up Needed' ||
-        c.callOutcome === 'Hot Lead / Quote Sent'
-    ).length;
+    const followUpsCount = callLogs.filter(isPendingFollowUp).length;
 
     const uniqueRoutes = new Set(
       callLogs.map((c) => c.tourRouteName).filter(Boolean)

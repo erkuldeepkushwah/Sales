@@ -1,4 +1,5 @@
 import { CallLogRecord, DealerRecord, ExpenseRecord } from './types';
+import { parseFollowUpStatus } from './follow-ups';
 
 export const GOOGLE_SHEET_URL_STORAGE_KEY = 'sales_exec_google_sheet_url_v1';
 
@@ -24,7 +25,7 @@ const HEADERS = {
     'Buyer_Category', 'Live_Demo_Shown', 'Items_Ordered',
     'Order_Value_PreGST', 'Payment_Collected', 'Call_Outcome',
     'Payment_Mode', 'Follow_Up_Date', 'Comments', 'Next_Action',
-    'Geo_Location', 'Remarks', 'Dispatch_Sent', 'Created_At'
+    'Geo_Location', 'Remarks', 'Dispatch_Sent', 'Created_At', 'Follow_Up_Status'
   ],
   EXPENSES: [
     'id', 'Expense_ID', 'Salesman_Name', 'Expense_Category',
@@ -42,6 +43,11 @@ function getOrCreateSheet(name, headers) {
     sheet.appendRow(headers);
   } else if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
+  } else if (name === TABS.CALLS && sheet.getLastColumn() === headers.length - 1) {
+    const existing = sheet.getRange(1, 1, 1, headers.length - 1).getValues()[0];
+    if (existing.every((header, i) => String(header) === headers[i])) {
+      sheet.getRange(1, headers.length).setValue(headers[headers.length - 1]);
+    }
   }
   return sheet;
 }
@@ -119,7 +125,7 @@ function callToRow(c) {
     c.buyerCategory, c.liveDemoShown, c.itemsOrdered,
     Number(c.orderValuePreGst || 0), Number(c.paymentCollected || 0),
     c.callOutcome, c.paymentMode, c.followUpDate, c.callNotes,
-    c.nextAction, c.gpsLocation, c.remarks || '', c.dispatchSent || '', c.createdAt
+    c.nextAction, c.gpsLocation, c.remarks || '', c.dispatchSent || '', c.createdAt, c.followUpStatus || ''
   ];
 }
 
@@ -271,6 +277,7 @@ function mapRawCall(row: Record<string, unknown>): CallLogRecord {
       row.Payment_Mode ?? row.paymentMode ?? ''
     ) as CallLogRecord['paymentMode'],
     followUpDate: String(row.Follow_Up_Date ?? row.Next_Followup_Date ?? row.followUpDate ?? ''),
+    followUpStatus: parseFollowUpStatus(row.Follow_Up_Status ?? row.Followup_Status ?? row.followUpStatus),
     callNotes: String(row.Comments ?? row.callNotes ?? ''),
     nextAction: String(row.Next_Action ?? row.nextAction ?? ''),
     gpsLocation: String(row.Geo_Location ?? row.GPS_Location ?? row.gpsLocation ?? ''),

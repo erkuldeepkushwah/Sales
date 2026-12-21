@@ -42,7 +42,6 @@ import {
 } from '@/lib/types';
 import {
   BUYER_CATEGORY_OPTIONS,
-  CALL_OUTCOME_OPTIONS,
   DEALER_TIER_OPTIONS,
   DEFAULT_PRODUCT_CATALOG,
   DISPATCH_STATUS_OPTIONS,
@@ -56,6 +55,7 @@ import {
   toDateInputValue,
 } from '@/lib/seed-data';
 import PhotoVerificationBlock from './PhotoVerificationBlock';
+import { FOLLOW_UP_STATUSES, followUpDay, getFollowUpStatus } from '@/lib/follow-ups';
 
 function FormBannerCard({
   icon: Icon,
@@ -971,163 +971,99 @@ export function VisitOutcomeForm({
   onOpenShopPicker,
   onSave,
   errors,
+  linkedVisit = false,
+  allowShopChange = true,
+  onStartNewVisit,
 }: {
   formData: CallLogRecord;
   onChange: (updated: CallLogRecord) => void;
   onOpenShopPicker: () => void;
   onSave: () => void;
   errors: { callOutcome?: boolean };
+  linkedVisit?: boolean;
+  allowShopChange?: boolean;
+  onStartNewVisit?: () => void;
 }) {
-  const notesText = formData.callNotes || '';
-
+  const inputClass = "w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]";
   return (
     <div className="space-y-4 pb-6">
-      <FormBannerCard
-        icon={Store}
-        title="Visit Outcome & Follow-up"
-        subtitle="Capture call outcome and plan next action"
-      />
+      <FormBannerCard icon={Calendar} title="Follow-up" subtitle="Schedule and track the next dealer action" />
 
-      <div className="px-3.5 py-2.5 rounded-xl bg-[#F5F8FD] border border-[#DCE6F5] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Store className="w-4 h-4 text-[#0B6EF3] shrink-0" />
-          <span className="text-[13px] font-bold text-[#0A2E6E] truncate">
-            {formData.shopName || 'Select shop for outcome'}
-          </span>
+      <div>
+        <FieldLabel icon={FileText} label="Visit ID" htmlFor="vo-visit-id" />
+        <input id="vo-visit-id" value={formData.callId} readOnly className={inputClass + " bg-[#F5F8FD] tabular-nums"} />
+        <div className="flex items-center justify-between mt-1 gap-2">
+          <span className="text-[12px] text-[#52698E]">{linkedVisit ? 'Linked to existing visit' : 'Automatically generated'}</span>
+          {onStartNewVisit && linkedVisit && (
+            <button type="button" onClick={onStartNewVisit} className="text-[12px] font-semibold text-[#0B6EF3] cursor-pointer">Use new Visit ID</button>
+          )}
         </div>
+      </div>
+
+      <div>
+        <FieldLabel icon={Store} label="Dealer / Shop" required />
         <button
           type="button"
           onClick={onOpenShopPicker}
-          className="text-[12.5px] font-semibold text-[#0B6EF3] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+          disabled={!allowShopChange}
+          className={inputClass + " flex items-center justify-between gap-2 text-left disabled:bg-[#F5F8FD] cursor-pointer disabled:cursor-default"}
         >
-          {formData.shopName ? 'Change' : 'Pick Shop'}
+          <span className="truncate">{formData.shopName || 'Select Dealer / Shop'}</span>
+          {allowShopChange && <ChevronRight className="w-4 h-4 shrink-0 text-[#0B6EF3]" />}
         </button>
       </div>
 
-      {/* Call Outcome Radio Card */}
       <div>
-        <FieldLabel icon={PhoneCall} label="Call Outcome" required />
-        <div
-          className={`rounded-2xl border overflow-hidden divide-y divide-[#E6ECF5] ${
-            errors.callOutcome ? 'border-[#DC2626]' : 'border-[#CED9EA]'
-          }`}
-        >
-          {(OUTCOME_RADIO_CHOICES.length > 0
-            ? OUTCOME_RADIO_CHOICES
-            : CALL_OUTCOME_OPTIONS.map((o) => ({ label: o, value: o }))
-          ).map((opt) => {
-            const active = formData.callOutcome === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onChange({ ...formData, callOutcome: opt.value })}
-                className={`w-full min-h-[46px] px-4 py-2.5 flex items-center gap-3 text-left text-[14px] font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#EAF2FF] text-[#0A2E6E]'
-                    : 'bg-white text-[#2C4670] hover:bg-[#F8FBFF]'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    active ? 'border-[#0B6EF3]' : 'border-[#8FA3C2]'
-                  }`}
-                >
-                  {active && (
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#0B6EF3]" />
-                  )}
-                </span>
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        {errors.callOutcome && (
-          <p className="mt-1 text-[12px] text-[#DC2626]">
-            Please select a call outcome
-          </p>
-        )}
+        <FieldLabel icon={PhoneCall} label="Call Outcome" required htmlFor="vo-outcome" />
+        <select id="vo-outcome" value={formData.callOutcome}
+          onChange={(e) => onChange({ ...formData, callOutcome: e.target.value as CallOutcome })}
+          className={inputClass + (errors.callOutcome ? " border-[#DC2626]" : "")}>
+          <option value="">Select Call Outcome</option>
+          {OUTCOME_RADIO_CHOICES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        {errors.callOutcome && <p className="mt-1 text-[12px] text-[#DC2626]">Please select a call outcome</p>}
       </div>
 
-      {/* Follow-up Date */}
       <div>
-        <FieldLabel
-          icon={Calendar}
-          label="Follow-up Date"
-          required
-          htmlFor="vo-followup-date"
-        />
-        <input
-          id="vo-followup-date"
-          type="date"
-          value={toDateInputValue(formData.followUpDate)}
-          onChange={(e) => {
-            if (e.target.value) {
-              onChange({ ...formData, followUpDate: e.target.value });
-            }
-          }}
-          className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] tabular-nums focus:outline-none focus:border-[#0B6EF3]"
-        />
+        <FieldLabel icon={Calendar} label="Visit Date" required htmlFor="vo-visit-date" />
+        <input id="vo-visit-date" type="date" value={followUpDay(formData.visitDate)} readOnly={linkedVisit && Boolean(followUpDay(formData.visitDate))}
+          onChange={(e) => onChange({ ...formData, visitDate: e.target.value })}
+          className={inputClass + (linkedVisit ? " bg-[#F5F8FD]" : "")} />
       </div>
 
-      {/* Next Action */}
       <div>
-        <FieldLabel
-          icon={Target}
-          label="Next Action"
-          required
-          htmlFor="vo-next-action"
-        />
-        <select
-          id="vo-next-action"
-          value={formData.nextAction}
-          onChange={(e) =>
-            onChange({ ...formData, nextAction: e.target.value })
-          }
-          className="w-full h-[46px] px-3.5 rounded-xl bg-white border border-[#CED9EA] text-[14.5px] font-medium text-[#0A2E6E] focus:outline-none focus:border-[#0B6EF3]"
-        >
+        <FieldLabel icon={Calendar} label="Due Date" required htmlFor="vo-followup-date" />
+        <input id="vo-followup-date" type="date" value={followUpDay(formData.followUpDate)}
+          min={followUpDay(formData.visitDate) || undefined}
+          onChange={(e) => onChange({ ...formData, followUpDate: e.target.value, followUpStatus: formData.followUpStatus || 'Pending' })}
+          className={inputClass} />
+      </div>
+
+      <div>
+        <FieldLabel icon={Target} label="Next Action" required htmlFor="vo-next-action" />
+        <select id="vo-next-action" value={formData.nextAction}
+          onChange={(e) => onChange({ ...formData, nextAction: e.target.value })}
+          className={inputClass}>
           <option value="">Select Next Action</option>
-          {Array.from(
-            new Set([
-              ...(formData.nextAction ? [formData.nextAction] : []),
-              ...NEXT_ACTION_OPTIONS,
-            ])
-          ).map((act) => (
-            <option key={act} value={act}>
-              {act}
-            </option>
+          {Array.from(new Set([...(formData.nextAction ? [formData.nextAction] : []), ...NEXT_ACTION_OPTIONS])).map((act) => (
+            <option key={act} value={act}>{act}</option>
           ))}
         </select>
       </div>
 
-      {/* Comments & Remarks */}
       <div>
-        <FieldLabel
-          icon={FileText}
-          label="Comments & Remarks"
-          htmlFor="vo-comments"
-        />
-        <textarea
-          id="vo-comments"
-          rows={3}
-          maxLength={500}
-          value={notesText}
-          onChange={(e) => onChange({ ...formData, callNotes: e.target.value })}
-          placeholder="Enter comments or remarks..."
-          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#CED9EA] text-[14px] text-[#0A2E6E] placeholder:text-[#7E92B2] resize-none focus:outline-none focus:border-[#0B6EF3]"
-        />
-        <p className="mt-1 text-right text-[11.5px] text-[#6B80A0] tabular-nums">
-          {notesText.length} / 500
-        </p>
+        <FieldLabel icon={CheckCircle2} label="Status" required htmlFor="vo-status" />
+        <select id="vo-status" value={getFollowUpStatus(formData) || 'Pending'}
+          onChange={(e) => onChange({ ...formData, followUpStatus: e.target.value as CallLogRecord['followUpStatus'] })}
+          className={inputClass}>
+          {FOLLOW_UP_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+        </select>
       </div>
 
-      <button
-        type="button"
-        onClick={onSave}
-        className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all"
-      >
+      <button type="button" onClick={onSave}
+        className="w-full h-[50px] rounded-xl bg-[#0B357A] hover:bg-[#082860] active:scale-[0.99] text-white text-[15.5px] font-bold flex items-center justify-center gap-2 fs-cta-shadow cursor-pointer transition-all">
         <Save className="w-5 h-5" />
-        <span>Save Outcome</span>
+        <span>Save Follow-up</span>
       </button>
     </div>
   );
@@ -1317,9 +1253,10 @@ export function VisitDetailsView({
             />
             <DetailRow
               icon={Calendar}
-              label="Follow-up Date"
-              value={formatReadableDate(record.followUpDate) || '—'}
+              label="Due Date"
+              value={followUpDay(record.followUpDate) ? formatReadableDate(record.followUpDate) : '—'}
             />
+            <DetailRow icon={CheckCircle2} label="Follow-up Status" value={getFollowUpStatus(record) || '—'} />
             <DetailRow
               icon={Target}
               label="Next Action"

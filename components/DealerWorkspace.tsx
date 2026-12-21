@@ -84,6 +84,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AuthScreen from './AuthScreen';
 import AdminPanel, { ADMIN_SECTION_TITLES } from './AdminPanel';
 import type { SalesTargetMap } from './AdminReportsSuite';
+import { belongsToSalesman, followUpDay, getFollowUpStatus, hasFollowUp, isPendingFollowUp, latestShopVisit } from '@/lib/follow-ups';
 import {
   SalesAuthUser,
   authenticatedDataFetch,
@@ -271,7 +272,7 @@ function createBlankCallLog(
     paymentCollected: 0.0,
     callOutcome: '',
     paymentMode: '',
-    followUpDate: DEFAULT_VISIT_ISO,
+    followUpDate: '',
     callNotes: '',
     nextAction: '',
     gpsLocation: '',
@@ -348,6 +349,7 @@ export default function DealerWorkspace() {
   const [mobileScreen, setMobileScreen] = useState<'list' | 'form'>('list');
   const [activeForm, setActiveForm] = useState<ActiveFormKind>('call');
   const [productEntryOpen, setProductEntryOpen] = useState(false);
+  const [quickFollowUp, setQuickFollowUp] = useState(false);
   const [detailViewMode, setDetailViewMode] = useState<
     null | 'visit' | 'order' | 'outcome'
   >(null);
@@ -606,17 +608,16 @@ export default function DealerWorkspace() {
       }
       if (data.callLogs.length > 0) {
         setCallLogs((previous) =>
-          data.callLogs.map((call) => ({
-            ...call,
-            shopPhoto:
-              call.shopPhoto ||
-              previous.find(
-                (saved) =>
-                  saved.callId === call.callId &&
-                  saved.shopName === call.shopName
-              )?.shopPhoto ||
-              '',
-          }))
+          data.callLogs.map((call) => {
+            const saved = previous.find((row) => row.id === call.id ||
+              (row.callId && row.callId === call.callId && row.shopName === call.shopName));
+            return {
+              ...call,
+              shopPhoto: call.shopPhoto || saved?.shopPhoto || '',
+              followUpStatus: call.followUpStatus ||
+                (saved && followUpDay(saved.followUpDate) === followUpDay(call.followUpDate) ? saved.followUpStatus : undefined),
+            };
+          })
         );
       }
       if (data.expenses.length > 0) {
@@ -916,14 +917,27 @@ export default function DealerWorkspace() {
     }
 
     setCallErrors({});
-    if (activeForm === 'outcome' &&
-        ['Follow-Up Needed', 'Hot Lead / Quote Sent'].includes(callForm.callOutcome) &&
-        !callForm.followUpDate) {
-      showToast('Please select a follow-up date.');
-      return;
+    if (activeForm === 'outcome') {
+      const visitDate = followUpDay(callForm.visitDate);
+      const dueDate = followUpDay(callForm.followUpDate);
+      if (!visitDate || !dueDate) {
+        showToast('Please select Visit Date and Due Date.');
+        return;
+      }
+      if (dueDate < visitDate) {
+        showToast('Due Date cannot be before Visit Date.');
+        return;
+      }
+      if (!callForm.nextAction.trim()) {
+        showToast('Please select the next action.');
+        return;
+      }
     }
     const identifiedCall = applyLoggedInSalesman<CallLogRecord>({
       ...callForm,
+      callId: callForm.callId || generateShortId(),
+      followUpStatus: activeForm === 'outcome' ? getFollowUpStatus(callForm) || 'Pending' : callForm.followUpStatus,
+      followUpDate: activeForm === 'outcome' ? followUpDay(callForm.followUpDate) : callForm.followUpDate,
       visitStatus: activeForm === 'order' && (callForm.orderValuePreGst > 0 || callForm.paymentCollected > 0)
         ? 'completed' : callForm.visitStatus,
       callOutcome: activeForm === 'order' && !callForm.callOutcome
@@ -946,6 +960,7 @@ export default function DealerWorkspace() {
     setCallLogs(nextCalls);
     setCallForm(savedCall);
     setEditingCallId(savedCall.id);
+    setQuickFollowUp(false);
 
     if (sheetUrl.trim()) {
       void postToGoogleSheet(sheetUrl.trim(), {
@@ -960,7 +975,7 @@ export default function DealerWorkspace() {
         : activeForm === 'order'
         ? `Order saved (${formatINR(savedCall.orderValuePreGst)})`
         : activeForm === 'outcome'
-        ? `Outcome saved: ${savedCall.callOutcome}`
+        ? `Follow-up saved: ${getFollowUpStatus(savedCall)}`
         : savedCall.visitStatus === 'planned'
         ? `Planned visit added for ${savedCall.shopName}`
         : `Visit saved for ${savedCall.shopName}`
@@ -1112,7 +1127,8 @@ export default function DealerWorkspace() {
 
   const startQuickCall = (kind: 'order' | 'outcome', product = false) => {
     const blank = applyLoggedInSalesman(createBlankCallLog('completed'));
-    setCallForm(kind === 'outcome' ? { ...blank, callOutcome: 'Follow-Up Needed', followUpDate: '' } : blank);
+    setQuickFollowUp(kind === 'outcome');
+    setCallForm(kind === 'outcome' ? { ...blank, callOutcome: 'Follow-Up Needed', followUpDate: '', followUpStatus: 'Pending' } : blank);
     setCallStateCode('');
     setEditingCallId(null);
     setQuickSheetOpen(false);
@@ -1141,7 +1157,12 @@ export default function DealerWorkspace() {
     setQuickSheetOpen(false);
     setDrawerOpen(false);
     setProductEntryOpen(false);
+    setQuickFollowUp(false);
 
+    if (action === 'outcome') {
+      startQuickCall('outcome');
+      return;
+    }
     if (action === 'dealers') {
       setActiveTab('dealers');
       setMobileScreen('list');
@@ -1209,9 +1230,6 @@ export default function DealerWorkspace() {
     } else if (action === 'order') {
       setActiveForm('order');
       setHubTheme('order');
-    } else if (action === 'outcome') {
-      setActiveForm('outcome');
-      setHubTheme('outcome');
     }
     setMobileScreen('form');
   };
@@ -1235,6 +1253,7 @@ export default function DealerWorkspace() {
   };
 
   const handleAddNewVisit = (status: 'planned' | 'completed' = 'planned') => {
+    setQuickFollowUp(false);
     setProductEntryOpen(false);
     setCallForm(applyLoggedInSalesman(createBlankCallLog(status)));
     setCallStateCode('');
@@ -1250,6 +1269,7 @@ export default function DealerWorkspace() {
     dealer: DealerRecord,
     status: 'planned' | 'completed' = 'completed'
   ) => {
+    setQuickFollowUp(false);
     setProductEntryOpen(false);
     setCallForm({
       ...applyLoggedInSalesman(createBlankCallLog(status)),
@@ -1271,6 +1291,7 @@ export default function DealerWorkspace() {
   };
 
   const handleMarkVisitCompleted = (call: CallLogRecord) => {
+    setQuickFollowUp(false);
     const completedCall: CallLogRecord = {
       ...call,
       visitStatus: 'completed',
@@ -1297,8 +1318,9 @@ export default function DealerWorkspace() {
   };
 
   const handleSelectCallLog = (call: CallLogRecord) => {
+    setQuickFollowUp(false);
     setProductEntryOpen(false);
-    setCallForm(applyLoggedInSalesman({ ...call }));
+    setCallForm(applyLoggedInSalesman({ ...call, callId: call.callId || generateShortId() }));
     setCallStateCode(call.stateCode || '');
     setEditingCallId(call.id);
     setCallErrors({});
@@ -1311,6 +1333,41 @@ export default function DealerWorkspace() {
         : 'visit'
     );
     setMobileScreen('form');
+  };
+
+  const handleOpenFollowUp = (call: CallLogRecord) => {
+    if (!isAdmin && !belongsToSalesman(call, loggedInSalesmanName, loggedInSalesmanMobile)) {
+      showToast('Select one of your own visits.');
+      return;
+    }
+    setQuickFollowUp(false);
+    setCallForm(applyLoggedInSalesman({
+      ...call,
+      callId: call.callId || generateShortId(),
+      callOutcome: call.callOutcome || 'Follow-Up Needed',
+      followUpDate: hasFollowUp(call) ? call.followUpDate : '',
+      followUpStatus: getFollowUpStatus(call) || 'Pending',
+    }));
+    setCallStateCode(call.stateCode || '');
+    setEditingCallId(call.id);
+    openVisitSection('outcome');
+    setMobileScreen('form');
+  };
+
+  const handleNewFollowUpVisit = () => {
+    setCallForm({
+      ...applyLoggedInSalesman(createBlankCallLog('completed')),
+      shopName: callForm.shopName,
+      cityDistrict: callForm.cityDistrict,
+      stateCode: callStateCode,
+      salesmanName: isAdmin ? callForm.salesmanName : loggedInSalesmanName,
+      tourRouteName: callForm.tourRouteName,
+      dealerType: callForm.dealerType,
+      buyerCategory: callForm.buyerCategory,
+      callOutcome: 'Follow-Up Needed',
+      followUpStatus: 'Pending',
+    });
+    setEditingCallId(null);
   };
 
   const handleSelectExpense = (expense: ExpenseRecord) => {
@@ -1328,6 +1385,37 @@ export default function DealerWorkspace() {
       const matchedDealer = dealers.find(
         (d) => d.shopName.toLowerCase() === selected.toLowerCase()
       );
+      if (activeForm === 'outcome' && quickFollowUp) {
+        const visit = latestShopVisit(callLogs, selected, loggedInSalesmanName, loggedInSalesmanMobile, isAdmin);
+        if (visit) {
+          setCallForm(applyLoggedInSalesman({
+            ...visit,
+            callId: visit.callId || generateShortId(),
+            callOutcome: visit.callOutcome || 'Follow-Up Needed',
+            followUpDate: hasFollowUp(visit) ? visit.followUpDate : '',
+            followUpStatus: getFollowUpStatus(visit) || 'Pending',
+          }));
+          setEditingCallId(visit.id);
+          setCallStateCode(visit.stateCode || matchedDealer?.stateCode || '');
+        } else {
+          const blank = applyLoggedInSalesman(createBlankCallLog('completed'));
+          setCallForm({
+            ...blank,
+            shopName: selected,
+            cityDistrict: matchedDealer?.cityDistrict || '',
+            dealerType: matchedDealer?.dealerTier || '',
+            buyerCategory: matchedDealer?.buyerCategory || '',
+            salesmanName: isAdmin ? matchedDealer?.salesmanName || blank.salesmanName : loggedInSalesmanName,
+            callOutcome: 'Follow-Up Needed',
+            followUpStatus: 'Pending',
+          });
+          setEditingCallId(null);
+          setCallStateCode(matchedDealer?.stateCode || '');
+        }
+        setCallErrors({});
+        setActiveModal(null);
+        return;
+      }
       setCallForm((prev) => ({
         ...prev,
         shopName: selected,
@@ -1404,7 +1492,7 @@ export default function DealerWorkspace() {
     : activeForm === 'order'
     ? 'Order & Payment'
     : activeForm === 'outcome'
-    ? 'Visit Outcome & Follow-up'
+    ? 'Follow-up'
     : activeForm === 'dealer'
     ? editingDealerId
       ? 'Edit Shop / Dealer'
@@ -1431,10 +1519,8 @@ export default function DealerWorkspace() {
       : dealerForm.cityDistrict;
 
   const pendingFollowUps = callLogs.filter(
-    (c) =>
-      c.callOutcome === 'Follow-Up Needed' ||
-      c.callOutcome === 'Hot Lead / Quote Sent'
-  );
+    (c) => isPendingFollowUp(c) && (isAdmin || belongsToSalesman(c, loggedInSalesmanName, loggedInSalesmanMobile))
+  ).sort((a, b) => (followUpDay(a.followUpDate) || '9999').localeCompare(followUpDay(b.followUpDate) || '9999'));
 
   const handleLogout = async () => {
     try {
@@ -1652,7 +1738,7 @@ export default function DealerWorkspace() {
                         type="button"
                         onClick={() => {
                           setNotifOpen(false);
-                          handleSelectCallLog(c);
+                          handleOpenFollowUp(c);
                         }}
                         className="w-full p-2.5 rounded-xl bg-[#F5F8FD] hover:bg-[#EAF2FF] text-left cursor-pointer"
                       >
@@ -1690,6 +1776,7 @@ export default function DealerWorkspace() {
               }
               onSelectDealer={handleSelectDealer}
               onSelectCall={handleSelectCallLog}
+              onSelectFollowUp={handleOpenFollowUp}
               onSelectExpense={handleSelectExpense}
               onDeleteCall={handleDeleteCallLog}
               onDeleteExpense={handleDeleteExpense}
@@ -1728,6 +1815,7 @@ export default function DealerWorkspace() {
               onAddNewVisit={handleAddNewVisit}
               onMarkVisitCompleted={handleMarkVisitCompleted}
               onSelectCallLog={handleSelectCallLog}
+              onSelectFollowUp={handleOpenFollowUp}
               onSelectExpense={handleSelectExpense}
               onDeleteCallLog={isAdmin ? handleDeleteCallLog : undefined}
               onDeleteExpense={isAdmin ? handleDeleteExpense : undefined}
@@ -1750,6 +1838,7 @@ export default function DealerWorkspace() {
               onAddNewVisit={handleAddNewVisit}
               onMarkVisitCompleted={handleMarkVisitCompleted}
               onSelectCallLog={handleSelectCallLog}
+              onSelectFollowUp={handleOpenFollowUp}
               onSelectExpense={handleSelectExpense}
               onDeleteCallLog={isAdmin ? handleDeleteCallLog : undefined}
               onDeleteExpense={isAdmin ? handleDeleteExpense : undefined}
@@ -2476,6 +2565,9 @@ export default function DealerWorkspace() {
                 onOpenShopPicker={() => setActiveModal('shop')}
                 onSave={() => handleSaveCallRecord('outcome')}
                 errors={callErrors}
+                linkedVisit={Boolean(editingCallId)}
+                allowShopChange={quickFollowUp || !editingCallId}
+                onStartNewVisit={quickFollowUp && editingCallId ? handleNewFollowUpVisit : undefined}
               />
             ) : activeForm === 'expense' ? (
               <ExpenseWizardForm
@@ -2514,7 +2606,7 @@ export default function DealerWorkspace() {
         )}
         value={currentModalValue}
         searchable
-        allowCustomAdd
+        allowCustomAdd={activeForm !== 'outcome'}
         onConfirm={handleModalConfirm}
         onAddCustom={(name) => setShops((prev) => [name, ...prev])}
         onClose={() => setActiveModal(null)}

@@ -19,6 +19,8 @@ export type CallOutcome =
   | 'Follow-Up Needed'
   | 'Not Interested';
 
+export type FollowUpStatus = 'Pending' | 'Completed' | 'Cancelled';
+
 export type PaymentMode =
   | ''
   | 'UPI / NEFT'
@@ -94,6 +96,7 @@ export interface CallLogRecord {
   callOutcome: CallOutcome;
   paymentMode: PaymentMode;
   followUpDate: string; // ISO string
+  followUpStatus?: FollowUpStatus;
   callNotes: string;
   nextAction: string;
   gpsLocation: string;

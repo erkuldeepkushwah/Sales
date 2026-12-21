@@ -1,4 +1,5 @@
 import { CallLogRecord, DealerRecord, ExpenseRecord } from './types';
+import { parseFollowUpStatus } from './follow-ups';
 
 export const SPREADSHEET_ID_STORAGE_KEY = 'sales_exec_spreadsheet_id_v1';
 export const SPREADSHEET_NAME_STORAGE_KEY = 'sales_exec_spreadsheet_name_v1';
@@ -56,6 +57,7 @@ export const CALL_HEADERS = [
   'Remarks',
   'Dispatch_Sent',
   'Created_At',
+  'Follow_Up_Status',
 ];
 
 export const EXPENSE_HEADERS = [
@@ -245,7 +247,7 @@ export async function readAllFromSpreadsheet(
 
   const ranges = [
     encodeURIComponent(`'${SHEET_TABS.DEALERS}'!A1:T`),
-    encodeURIComponent(`'${SHEET_TABS.CALLS}'!A1:W`),
+    encodeURIComponent(`'${SHEET_TABS.CALLS}'!A1:X`),
     encodeURIComponent(`'${SHEET_TABS.EXPENSES}'!A1:O`),
   ]
     .map((r) => `ranges=${r}`)
@@ -316,6 +318,7 @@ export async function readAllFromSpreadsheet(
         r.paymentMode ||
         '') as CallLogRecord['paymentMode'],
       followUpDate: r.Follow_Up_Date || r.Next_Followup_Date || r.followUpDate || '',
+      followUpStatus: parseFollowUpStatus(r.Follow_Up_Status || r.Followup_Status || r.followUpStatus),
       callNotes: r.Comments || r.callNotes || '',
       nextAction: r.Next_Action || r.nextAction || '',
       gpsLocation: r.Geo_Location || r.GPS_Location || r.gpsLocation || '',
@@ -401,6 +404,7 @@ function callToValues(c: CallLogRecord): (string | number)[] {
     c.remarks || '',
     c.dispatchSent || '',
     c.createdAt,
+    c.followUpStatus || '',
   ];
 }
 
@@ -435,7 +439,7 @@ export async function writeAllToSpreadsheet(
 
   const clearRanges = [
     `'${SHEET_TABS.DEALERS}'!A1:T`,
-    `'${SHEET_TABS.CALLS}'!A1:W`,
+    `'${SHEET_TABS.CALLS}'!A1:X`,
     `'${SHEET_TABS.EXPENSES}'!A1:O`,
   ];
 

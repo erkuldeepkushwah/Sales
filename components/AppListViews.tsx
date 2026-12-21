@@ -27,6 +27,8 @@ import {
   formatReadableDate,
 } from '@/lib/seed-data';
 
+import { isPendingFollowUp } from '@/lib/follow-ups';
+
 const PAGE_SIZE = 20;
 
 interface AppListViewsProps {
@@ -43,6 +45,7 @@ interface AppListViewsProps {
   onAddNewVisit?: (status?: 'planned' | 'completed') => void;
   onMarkVisitCompleted?: (call: CallLogRecord) => void;
   onSelectCallLog: (call: CallLogRecord) => void;
+  onSelectFollowUp?: (call: CallLogRecord) => void;
   onSelectExpense: (expense: ExpenseRecord) => void;
   onDeleteCallLog?: (id: string) => void;
   onDeleteExpense?: (id: string) => void;
@@ -63,6 +66,7 @@ export default function AppListViews({
   onAddNewVisit,
   onMarkVisitCompleted,
   onSelectCallLog,
+  onSelectFollowUp,
   onSelectExpense,
   onDeleteCallLog,
   onDeleteExpense,
@@ -188,11 +192,7 @@ export default function AppListViews({
 
   const followUpDueCalls = useMemo(
     () =>
-      completedCalls.filter(
-        (c) =>
-          c.callOutcome === 'Follow-Up Needed' ||
-          c.callOutcome === 'Hot Lead / Quote Sent'
-      ),
+      completedCalls.filter(isPendingFollowUp),
     [completedCalls]
   );
 
@@ -664,12 +664,12 @@ export default function AppListViews({
               {followUpDueCalls.length > 0 && (
                 <div className="space-y-2 pt-1">
                   <p className="text-[12px] font-bold text-[#0A2E6E] uppercase tracking-wide">
-                    Follow-up Due ({followUpDueCalls.length})
+                    Pending Follow-ups ({followUpDueCalls.length})
                   </p>
                   {followUpDueCalls.map((call) => (
                     <div
                       key={`fu-${call.id}`}
-                      onClick={() => onSelectCallLog(call)}
+                      onClick={() => (onSelectFollowUp || onSelectCallLog)(call)}
                       className="p-3 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] hover:border-[#F59E0B] cursor-pointer transition-colors"
                     >
                       <div className="flex items-start justify-between gap-2">

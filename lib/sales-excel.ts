@@ -1,4 +1,5 @@
 import type { CallLogRecord, DealerRecord, ExpenseRecord } from './types';
+import { getFollowUpStatus, hasFollowUp } from './follow-ups';
 import { writeXlsx, styles, type Cell, type Sheet } from './xlsx-writer';
 
 export interface SalesReportInput {
@@ -70,7 +71,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
   });
   const calls=allCalls.filter(c=>inMonth(c.visitDate));
   // The follow-up report uses the due month, including appointments from earlier visits.
-  const followups=allCalls.filter(c=>validDue(c)&&inMonth(c.followUpDate));
+  const followups=allCalls.filter(c=>hasFollowUp(c)&&validDue(c)&&inMonth(c.followUpDate));
   const expenses=allExpenses.filter(e=>inMonth(e.expenseDate));
   const names=new Map<string,string>();
   const addName=(name?:string)=>{const n=label(name);if(!names.has(normalize(n)))names.set(normalize(n),n);};
@@ -125,7 +126,7 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     return [e.expenseId,date(e.expenseDate),canonical(e.salesmanName),e.category,e.tourRouteName||'',e.stateCode||'',money(num(e.amount)),start,end,count(km(e),`IF(OR(H${r}="",I${r}=""),0,MAX(0,I${r}-H${r}))`,styles.number),money(num(e.fuelExpense)),money(num(e.hotelFoodExpense)),e.gpsCheckIn||'',mapLink(e.gpsCheckIn),photo(e.odoBillPhoto,e.expenseId,'Fuel / bill photo'),e.remarks||''];
   });
   const expenseSheet:Sheet={name:'Expenses',title:'Expenses and travel readings',subtitle,headers:['Expense ID','Date','Salesman','Category','Route','State','Amount (INR)','Odo start (KM)','Odo end (KM)','Distance (KM)','Fuel (INR)','Food / hotel (INR)','GPS / geocode','Map URL','Fuel bill photo URL','Remarks'],widths:[17,17,31,23,23,12,20,19,19,19,18,20,27,36,36,32],rows:expenseRows,tableName:'ExpensesTable'};
-  const followupSheet:Sheet={name:'Follow-ups',title:'Follow-up schedule',subtitle:period+' | Scheduled due dates; completion status is not recorded separately.',headers:['Visit ID','Salesman','Shop','Visit date','Due date','Outcome','Next action','GPS / geocode','Shop photo URL'],widths:[17,31,28,19,19,24,32,27,36],rows:followups.map(c=>[c.callId,canonical(c.salesmanName),c.shopName,date(c.visitDate),date(c.followUpDate),c.callOutcome,c.nextAction,c.gpsLocation||'',photo(c.shopPhoto,c.callId,'Shop photo')]),tableName:'FollowupsTable'};
+  const followupSheet:Sheet={name:'Follow-ups',title:'Follow-up schedule',subtitle:period+' | Scheduled due dates and recorded follow-up status.',headers:['Visit ID','Salesman','Shop','Visit date','Due date','Call outcome','Next action','Status','GPS / geocode','Shop photo URL'],widths:[17,31,28,19,19,24,32,18,27,36],rows:followups.map(c=>[c.callId,canonical(c.salesmanName),c.shopName,date(c.visitDate),date(c.followUpDate),c.callOutcome,c.nextAction,getFollowUpStatus(c),c.gpsLocation||'',photo(c.shopPhoto,c.callId,'Shop photo')]),tableName:'FollowupsTable'};
   const dealerSheet:Sheet={name:'Dealer Counts',title:'Assigned dealer counts',subtitle:'Current dealer master assignments (all dates).',headers:['Salesman','Assigned dealers'],widths:[34,25],rows:Array.from(names.values()).sort((a,b)=>a.localeCompare(b)).map(name=>[name,dealers.filter(d=>canonical(d.salesmanName)===name).length]),tableName:'DealerCountsTable'};
   const dealerVerificationSheet:Sheet={name:'Dealer Verification',title:'Shop / dealer verification',subtitle:'Current dealer master verification. GPS without verification date may be a legacy location.',headers:['Dealer ID','Shop','Salesman','City','State','GPS / geocode','Map URL','Shop photo URL','Verified date','Verification'],widths:[18,28,25,20,12,25,35,35,20,22],rows:dealers.map(d=>[d.dealerId,d.shopName,canonical(d.salesmanName),d.cityDistrict,d.stateCode,d.shopLatLong,mapLink(d.shopLatLong),photo(d.shopPhoto,d.dealerId,'Dealer shop photo'),date(d.verifiedAt),d.verifiedAt&&d.shopPhoto&&d.shopLatLong?'Verified':'Not verified']),tableName:'DealerVerificationTable'};
   const summaryRows:Cell[][]=[];

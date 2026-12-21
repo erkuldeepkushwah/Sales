@@ -72,6 +72,7 @@ interface AdminPanelProps {
   onAddSalesman: (name: string) => void;
   onSelectDealer: (d: DealerRecord) => void;
   onSelectCall: (c: CallLogRecord) => void;
+  onSelectFollowUp: (c: CallLogRecord) => void;
   onSelectExpense: (e: ExpenseRecord) => void;
   onDeleteCall?: (id: string) => void;
   onDeleteExpense?: (id: string) => void;
@@ -96,6 +97,7 @@ export default function AdminPanel({
   onAddSalesman,
   onSelectDealer,
   onSelectCall,
+  onSelectFollowUp,
   onSelectExpense,
   onDeleteCall,
   onDeleteExpense,
@@ -364,6 +366,7 @@ export default function AdminPanel({
           targets={targets}
           onSelectDealer={onSelectDealer}
           onSelectCall={onSelectCall}
+          onSelectFollowUp={onSelectFollowUp}
           onSelectExpense={onSelectExpense}
           onDeleteCall={onDeleteCall}
           onDeleteExpense={onDeleteExpense}

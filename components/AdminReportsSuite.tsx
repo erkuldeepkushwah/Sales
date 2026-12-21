@@ -33,6 +33,7 @@ import {
 } from '@/lib/types';
 import { formatINR, formatReadableDate } from '@/lib/seed-data';
 import { downloadAdminPdf } from '@/lib/admin-pdf';
+import { getFollowUpStatus, hasFollowUp, isPendingFollowUp } from '@/lib/follow-ups';
 
 export interface SalesTargetMap {
   [salesmanName: string]: number;
@@ -219,6 +220,7 @@ export function exportVisitsCsv(callLogs: CallLogRecord[]) {
       'Dispatch',
       'Follow-up Date',
       'Next Action',
+      'Follow-up Status',
     ],
     callLogs.map((c) => [
       c.callId,
@@ -237,6 +239,7 @@ export function exportVisitsCsv(callLogs: CallLogRecord[]) {
       c.dispatchSent || '',
       c.followUpDate,
       c.nextAction,
+      getFollowUpStatus(c),
     ])
   );
 }
@@ -452,6 +455,7 @@ export function AdminReportView({
   targets,
   onSelectDealer,
   onSelectCall,
+  onSelectFollowUp,
   onSelectExpense,
   onDeleteCall,
   onDeleteExpense,
@@ -464,6 +468,7 @@ export function AdminReportView({
   targets: SalesTargetMap;
   onSelectDealer: (d: DealerRecord) => void;
   onSelectCall: (c: CallLogRecord) => void;
+  onSelectFollowUp: (c: CallLogRecord) => void;
   onSelectExpense: (e: ExpenseRecord) => void;
   onDeleteCall?: (id: string) => void;
   onDeleteExpense?: (id: string) => void;
@@ -499,12 +504,7 @@ export function AdminReportView({
       (c) => c.callOutcome === 'Order Booked' || (Number(c.orderValuePreGst) || 0) > 0
     );
     const followUps = callLogs
-      .filter(
-        (c) =>
-          Boolean(c.followUpDate) ||
-          c.callOutcome === 'Follow-Up Needed' ||
-          c.callOutcome === 'Hot Lead / Quote Sent'
-      )
+      .filter(hasFollowUp)
       .sort((a, b) => (a.followUpDate || '9999').localeCompare(b.followUpDate || '9999'));
 
     // State-wise aggregation
@@ -1249,20 +1249,20 @@ export function AdminReportView({
           <KpiMiniGrid
             items={[
               { label: 'Total Follow-ups', value: String(metrics.followUps.length), icon: Calendar },
-              { label: 'Hot Leads', value: String(callLogs.filter((c) => c.callOutcome === 'Hot Lead / Quote Sent').length), icon: TrendingUp },
-              { label: 'Follow-Up Needed', value: String(callLogs.filter((c) => c.callOutcome === 'Follow-Up Needed').length), icon: MapPin },
-              { label: 'Dealers Tracked', value: String(dealers.length), icon: Store },
+              { label: 'Pending', value: String(metrics.followUps.filter(isPendingFollowUp).length), icon: MapPin },
+              { label: 'Completed', value: String(metrics.followUps.filter(c => getFollowUpStatus(c) === 'Completed').length), icon: TrendingUp },
+              { label: 'Cancelled', value: String(metrics.followUps.filter(c => getFollowUpStatus(c) === 'Cancelled').length), icon: Store },
             ]}
           />
           <div className="space-y-2.5">
             {metrics.followUps.length === 0 ? (
-              <EmptyState message="All caught up! No pending follow-ups." />
+              <EmptyState message="No follow-ups recorded." />
             ) : (
               metrics.followUps.map((c) => (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => onSelectCall(c)}
+                  onClick={() => onSelectFollowUp(c)}
                   className="w-full p-3.5 rounded-2xl bg-white border border-[#E1E8F3] hover:border-[#0B6EF3]/60 fs-card-shadow flex items-start justify-between gap-2 text-left cursor-pointer"
                 >
                   <div className="min-w-0 flex-1">
@@ -1270,14 +1270,15 @@ export function AdminReportView({
                     <p className="text-[12px] text-[#52698E] truncate">
                       {c.salesmanName} · {c.callOutcome || 'Follow-up'}
                     </p>
+                    <p className="text-[11px] font-bold mt-1 text-[#52698E]">Visit ID: {c.callId || '—'} · {getFollowUpStatus(c)}</p>
                     {c.nextAction && (
                       <p className="text-[11.5px] text-[#0B6EF3] font-medium mt-1 truncate">
                         Next: {c.nextAction}
                       </p>
                     )}
                   </div>
-                  <span className="text-[11.5px] font-bold text-[#B45309] bg-[#FEF3C7] px-2 py-1 rounded-lg shrink-0 tabular-nums">
-                    {c.followUpDate ? formatReadableDate(c.followUpDate) : 'Due'}
+                  <span className="text-[11.5px] font-bold text-[#52698E] bg-[#F5F8FD] px-2 py-1 rounded-lg shrink-0 tabular-nums">
+                    {c.followUpDate ? formatReadableDate(c.followUpDate) : 'No due date'}
                   </span>
                 </button>
               ))

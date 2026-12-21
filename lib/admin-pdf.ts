@@ -1,6 +1,7 @@
 'use client';
 
 import type { DealerRecord, CallLogRecord, ExpenseRecord } from './types';
+import { getFollowUpStatus, hasFollowUp } from './follow-ups';
 
 export type PdfKind =
   | 'dealers' | 'visits' | 'expenses'
@@ -52,7 +53,7 @@ function report(kind: PdfKind, { dealers, callLogs, expenses, targets = {} }: In
     case 'expenses':
     case 'expense-report': return { title: kind === 'expenses' ? 'Expenses & Travel Report' : 'Expense Report', entries: [row(['Total expenses', money(expenses.reduce((s,e) => s + number(e.amount), 0))]), ...expenses.map(e => row(['Expense ID', e.expenseId], ['Date', e.expenseDate], ['Salesman', e.salesmanName], ['Category', e.category], ['Amount', money(e.amount)], ['Fuel', money(e.fuelExpense)], ['Hotel / food', money(e.hotelFoodExpense)], ['Route', e.tourRouteName], ['Distance KM', distance(e)], ['Remarks', readableRemarks(e.remarks)]))] };
     case 'travel-distance': return { title: 'Travel & Distance Report', entries: [row(['Total distance KM', expenses.reduce((s,e) => s + distance(e), 0)], ['Fuel expense', money(expenses.reduce((s,e) => s + number(e.fuelExpense), 0))]), ...expenses.filter(e => distance(e) || number(e.fuelExpense)).map(e => row(['Date', e.expenseDate], ['Salesman', e.salesmanName], ['Route', e.tourRouteName], ['Start KM', e.odoStartKm], ['End KM', e.odoEndKm], ['Distance KM', distance(e)], ['Fuel', money(e.fuelExpense)]))] };
-    case 'followup-report': return { title: 'Follow-up Report', entries: callLogs.filter(c => c.callOutcome === 'Follow-Up Needed' || c.callOutcome === 'Hot Lead / Quote Sent' || Boolean(c.nextAction) || Boolean(c.followUpDate && c.followUpDate !== '1970-01-01')).map(c => row(['Visit', c.visitDate], ['Follow-up', c.followUpDate], ['Shop', c.shopName], ['Salesman', c.salesmanName], ['Outcome', c.callOutcome], ['Next action', c.nextAction], ['Notes', c.callNotes])) };
+    case 'followup-report': return { title: 'Follow-up Report', entries: callLogs.filter(hasFollowUp).map(c => row(['Visit ID', c.callId], ['Visit date', c.visitDate], ['Due date', c.followUpDate], ['Shop', c.shopName], ['Salesman', c.salesmanName], ['Outcome', c.callOutcome], ['Next action', c.nextAction], ['Status', getFollowUpStatus(c)], ['Notes', c.callNotes])) };
   }
 }
 
