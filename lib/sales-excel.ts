@@ -164,6 +164,66 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     const distinctShops=new Set(orderBooked.map(v=>normalize(v.shopName)).filter(Boolean)).size;
     return {dealers:dealers.filter(d=>canonical(d.salesmanName)===name).length,visits:c.length,leads:c.filter(isLead).length,demos:c.filter(v=>v.liveDemoShown==='Yes').length,orders:convert.length,newConversions:convert.filter(v=>v.dealerType==='New').length,order:c.reduce((s,v)=>s+num(v.orderValuePreGst),0),collection:c.reduce((s,v)=>s+num(v.paymentCollected),0),expenses:e.reduce((s,v)=>s+num(v.amount),0),distance:e.reduce((s,v)=>s+km(v),0),followups:f.length,pendingFollowups:pendingF.length,convertedDealers:distinctShops};
   };
+  if(!viewer.isAdmin){
+    const completedCalls=calls.filter(isComplete);
+    const booked=completedCalls.filter(isOrder);
+    const convertedShops=new Set<string>();
+    const visitRows:Cell[][]=calls.map(c=>{
+      const shopKey=normalize(c.shopName);
+      const explicit=c.converted==='Yes'||c.converted==='No'?c.converted:null;
+      const converted=explicit??(isComplete(c)&&isOrder(c)&&!convertedShops.has(shopKey)?'Yes':'No');
+      if(isComplete(c)&&isOrder(c)&&shopKey)convertedShops.add(shopKey);
+      return [c.callId,date(c.visitDate),c.shopName,c.cityDistrict,c.tourRouteName||'',num(c.distanceKm),date(c.followUpDate),converted,c.liveDemoShown||'',c.callOutcome||'',money(num(c.orderValuePreGst)),money(num(c.paymentCollected))];
+    });
+    const expenseRows:Cell[][]=expenses.map(e=>[
+      e.expenseId,date(e.expenseDate),e.category,money(num(e.amount)),{value:km(e),style:styles.number},e.tourRouteName||e.remarks||''
+    ]);
+    const followupRows:Cell[][]=followups.map(f=>[
+      f.callId,date(f.visitDate),f.shopName,f.callOutcome||'',date(f.followUpDate),f.nextAction||'',getFollowUpStatus(f)
+    ]);
+    const totalOrder=completedCalls.reduce((s,v)=>s+num(v.orderValuePreGst),0);
+    const totalCollection=completedCalls.reduce((s,v)=>s+num(v.paymentCollected),0);
+    const totalExpenses=expenses.reduce((s,v)=>s+num(v.amount),0);
+    const totalDistance=expenses.reduce((s,v)=>s+km(v),0);
+    const pendingFollowups=followups.filter(f=>getFollowUpStatus(f)!=='Completed').length;
+    const summaryRows:Cell[][]=[
+      ['Follow-up leads',{value:completedCalls.filter(isLead).length,style:styles.number}],
+      ['Visits',{value:calls.length,style:styles.number}],
+      ['Converted visits',{value:booked.length,style:styles.number}],
+      ['Live demos',{value:completedCalls.filter(v=>v.liveDemoShown==='Yes').length,style:styles.number}],
+      ['Orders',{value:booked.length,style:styles.number}],
+      ['Order value (₹)',money(totalOrder)],
+      ['Collection (₹)',money(totalCollection)],
+      ['Expenses (₹)',money(totalExpenses)],
+      ['Distance (KM)',{value:totalDistance,style:styles.number}],
+      ['Net collection after expenses (₹)',money(totalCollection-totalExpenses)],
+      ['Pending follow-ups',{value:pendingFollowups,style:styles.number}],
+      ['Converted dealers',{value:convertedShops.size,style:styles.number}],
+      ['Dealer conversion rate',{value:calls.length?convertedShops.size/calls.length:'n.a.',style:styles.percent}]
+    ];
+    const summarySheet:Sheet={
+      name:'Summary',title:viewer.name+' monthly report',subtitle:'Summary',
+      metaRows:[{row:3,cells:['Salesman',viewer.name]},{row:4,cells:['Month',period]}],
+      headers:['Metric','Result'],widths:[40,28],rows:summaryRows,
+      notes:['Converted dealers counts distinct shops with an Order Booked visit. Enter follow-up Visit ID to pull visit details.']
+    };
+    const compactVisits:Sheet={
+      name:'Visits',title:viewer.name+' visit details',subtitle:'Visit details',
+      headers:['Visit ID','Date','Dealer / shop','City','Route','Distance (KM)','Follow-up date','Converted','Live demo','Outcome','Order value (₹)','Collection (₹)'],
+      widths:[18,18,30,20,24,18,20,14,14,24,21,21],rows:visitRows
+    };
+    const compactExpenses:Sheet={
+      name:'Expenses',title:viewer.name+' expenses',subtitle:'Expense details',
+      headers:['Expense ID','Date','Category','Amount (₹)','Distance (KM)','Route / remarks'],
+      widths:[18,19,24,20,20,34],rows:expenseRows
+    };
+    const compactFollowups:Sheet={
+      name:'Follow-ups',title:viewer.name+' follow-ups',subtitle:'Follow-up details',
+      headers:['Visit ID','Visit date','Dealer / shop','Outcome','Due date','Next action','Status'],
+      widths:[18,19,30,24,19,34,18],rows:followupRows
+    };
+    return writeXlsx([summarySheet,compactVisits,compactExpenses,compactFollowups]);
+  }
   // Use table references so the downloaded workbook also recalculates when users add rows.
   const completed=(nameRef:string)=>`VisitsTable[Salesman],${nameRef},VisitsTable[Visit status],"Completed"`;
   const expenseRef=(nameRef:string)=>`ExpensesTable[Salesman],${nameRef}`;
