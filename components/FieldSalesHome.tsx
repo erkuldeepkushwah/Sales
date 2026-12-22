@@ -387,21 +387,21 @@ export default function FieldSalesHome({
       ];
     }
     return [
-      { label: 'Total Shops', value: String(dealers.length), icon: Store },
+      { label: 'Total Dealer', value: String(dealers.length), icon: Store },
       {
-        label: 'Cities',
-        value: String(stats.uniqueCitiesCount),
+        label: 'Follow up',
+        value: String(stats.followUpsCount),
+        icon: ClipboardList,
+      },
+      {
+        label: 'Visit',
+        value: String(stats.completedVisitsCount),
         icon: MapPin,
       },
       {
-        label: 'Pending Visit',
-        value: String(stats.pendingDealersCount),
-        icon: Calendar,
-      },
-      {
-        label: 'Salesmen',
-        value: String(stats.salesmenCount),
-        icon: UserCheck,
+        label: 'Expenses',
+        value: formatINR(stats.totalExpense),
+        icon: IndianRupee,
       },
     ];
   }, [hubTheme, stats, dealers.length]);
