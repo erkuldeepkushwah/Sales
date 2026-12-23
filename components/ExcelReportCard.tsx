@@ -12,7 +12,7 @@ export default function ExcelReportCard({ input }: { input: Omit<SalesReportInpu
     setBusy(true);setError('');
     try{
       // Keep download in the original click gesture; browsers may block async chunk imports.
-      downloadSalesExcel({...input,month});
+      await downloadSalesExcel({...input,month});
     }catch(e){setError(e instanceof Error?e.message:'Excel download failed. Please try again.');}
     finally{setBusy(false);}
   };
