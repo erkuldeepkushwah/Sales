@@ -345,13 +345,28 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
   return writeXlsx([summary,visitSheet,expenseSheet,followupSheet,dealerSheet,dealerVerificationSheet,...(photos.rows.length?[photos]:[])]);
 }
 
-export function downloadSalesExcel(input:SalesReportInput){
+export async function downloadSalesExcel(input:SalesReportInput){
   const bytes=createSalesExcel(input);
-  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const owner=input.viewer.isAdmin?'Admin-All-Salesmen':input.viewer.name.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Salesman';
+  const filename=`${owner}-${input.month}.xlsx`;
+
+  // Android/iOS webviews may ignore <a download> for Blob URLs.
+  // Use the native file-share sheet there so users can save the XLSX.
+  const file=new File([blob],filename,{type:blob.type});
+  if(typeof navigator!=='undefined' && typeof navigator.share==='function' &&
+     typeof navigator.canShare==='function' && navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:filename});
+    return;
+  }
+
+  const url=URL.createObjectURL(blob);
   const link=document.createElement('a');
   link.href=url;
-  const owner=input.viewer.isAdmin?'Admin-All-Salesmen':input.viewer.name.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Salesman';
-  link.download=`${owner}-${input.month}.xlsx`;
-  document.body.appendChild(link);link.click();link.remove();
-  window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+  link.download=filename;
+  link.style.display='none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),120000);
 }
