@@ -218,15 +218,15 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
       ['Follow-up leads',count(completedCalls.filter(isLead).length,'COUNTIF(Visits!J7:J1048576,"Follow-Up Needed")+COUNTIF(Visits!J7:J1048576,"Hot Lead / Quote Sent")')],
       ['Visits',count(calls.length,'COUNTA(Visits!A7:A1048576)')],
       ['Converted visits',count(booked.length,'COUNTIF(Visits!H7:H1048576,"Yes")')],      ['Live demos',count(completedCalls.filter(v=>v.liveDemoShown==='Yes').length,'COUNTIF(Visits!I7:I1048576,"Yes")')],
-      ['Orders',count(booked.length,'COUNTIF(VisitsTable[Converted],"Yes")')],
+      ['Orders',count(booked.length,'COUNTIF(Visits!H7:H1048576,"Yes")')],
       ['Order value (₹)',count(totalOrder,'SUM(Visits!K7:K1048576)',styles.money)],
       ['Collection (₹)',count(totalCollection,'SUM(Visits!L7:L1048576)',styles.money)],
       ['Expenses (₹)',count(totalExpenses,'SUM(Expenses!D7:D1048576)',styles.money)],
       ['Distance (KM)',count(totalDistance,'SUM(Expenses!E7:E1048576)',styles.number)],
-      ['Net collection after expenses (₹)',count(totalCollection-totalExpenses,'B12-B13',styles.money)],
+      ['Net collection after expenses (₹)',count(totalCollection-totalExpenses,'B15-B16',styles.money)],
       ['Pending follow-ups',count(pendingFollowups,'COUNTIF(\'Follow-ups\'!G7:G1048576,"Pending")')],
       ['Converted dealers',convertedShops.size],
-      ['Dealer conversion rate',ratio(convertedShops.size,calls.length,'IFERROR(B17/B7,"n.a.")')]
+      ['Dealer conversion rate',ratio(convertedShops.size,calls.length,'IFERROR(B20/B10,"n.a.")')]
     ];
     const summarySheet:Sheet={
       name:'Summary',title:viewer.name+' monthly report',subtitle:'Summary',
