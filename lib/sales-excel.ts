@@ -245,14 +245,14 @@ export function createSalesExcel(input:SalesReportInput):Uint8Array<ArrayBuffer>
     };
     const compactExpenses:Sheet={
       name:'Expenses',title:viewer.name+' expenses',subtitle:'Expenses',
-      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:1,freezeRows:6,freezeColumns:0,rowHeight:15.95,
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:1,freezeRows:6,freezeColumns:0,titleHeight:18,subtitleHeight:18,headerHeight:16,metaHeight:16,rowHeight:15.95,
       headers:['Expense ID','Date','Category','Amount (₹)','Distance (KM)','Route / remarks','Odo start (KM)','Odo end (KM)','GPS / geo code','Google Maps URL','Fuel bill image URL / data','Route from','From geo code','Route to','To geo code','Route map URL'],
       widths:[17,18,22,20,20,27,17,17,25,36,36,22,22,22,22,36],
       rows:expenseRows,tableName:'ExpensesTable'
     };
     const compactFollowups:Sheet={
       name:'Follow-ups',title:viewer.name+' follow-ups',subtitle:'Follow-ups',
-      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:2,freezeRows:6,rowHeight:15.95,
+      titleRow:2,subtitleRow:3,headerRow:6,firstColumn:1,freezeRows:6,freezeColumns:0,titleHeight:18,subtitleHeight:18,headerHeight:16,metaHeight:16,rowHeight:15.95,
       headers:['Visit ID','Visit date','Dealer / shop','Outcome','Due date','Next action','Status','GPS / geo code','Google Maps URL','Shop image URL / data'],
       widths:[17,18,27,22,20,36,17,25,36,36],
       rows:followupRows,tableName:'FollowupsTable'
