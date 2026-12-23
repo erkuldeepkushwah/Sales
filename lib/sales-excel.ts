@@ -356,8 +356,14 @@ export async function downloadSalesExcel(input:SalesReportInput){
   const file=new File([blob],filename,{type:blob.type});
   if(typeof navigator!=='undefined' && typeof navigator.share==='function' &&
      typeof navigator.canShare==='function' && navigator.canShare({files:[file]})){
-    await navigator.share({files:[file],title:filename});
-    return;
+    try {
+      await navigator.share({files:[file],title:filename});
+      return;
+    } catch (error) {
+      // Some Android browsers expose Web Share but reject it with "Permission denied".
+      // Keep user cancellation intentional; fall back for other share failures.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
   }
 
   const url=URL.createObjectURL(blob);
