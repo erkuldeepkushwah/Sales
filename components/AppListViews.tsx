@@ -28,6 +28,7 @@ import {
 } from '@/lib/seed-data';
 
 import { isPendingFollowUp } from '@/lib/follow-ups';
+import { normalizeIndianPhoneNumbers, recordDialAttempt, getDealerCallStats } from '@/lib/call-attempts';
 
 const PAGE_SIZE = 20;
 
@@ -1027,20 +1028,26 @@ export default function AppListViews({
                             </div>
 
                             <div className="mt-2.5 flex items-center justify-end gap-2">
-                              {dealer.contactPhone && (
+                              {normalizeIndianPhoneNumbers(dealer.contactPhone).length > 0 && (
                                 <a
-                                  href={`tel:${dealer.contactPhone}`}
+                                  href={`tel:${normalizeIndianPhoneNumbers(dealer.contactPhone)[0]}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onNotify(
-                                      `Calling ${dealer.contactPerson || dealer.shopName}`
-                                    );
+                                    const phone = normalizeIndianPhoneNumbers(dealer.contactPhone)[0];
+                                    recordDialAttempt({
+                                      dealerId: dealer.id,
+                                      dealerName: dealer.shopName,
+                                      salesmanName: dealer.salesmanName,
+                                      phone,
+                                    });
+                                    const count = getDealerCallStats(dealer.id, dealer.salesmanName).totalAttempts + 1;
+                                    onNotify(`Opening dialer for ${phone} · Attempt #${count}. Other invalid / duplicate numbers were skipped.`);
                                   }}
                                   aria-label={`Call ${dealer.shopName}`}
                                   className="h-8 px-2.5 rounded-lg bg-[#F0F5FC] hover:bg-[#DFECFF] text-[#0A2E6E] flex items-center gap-1 text-[11.5px] font-semibold transition-colors"
                                 >
                                   <Phone className="w-3.5 h-3.5" />
-                                  <span>Call</span>
+                                  <span>Call ({getDealerCallStats(dealer.id, dealer.salesmanName).totalAttempts})</span>
                                 </a>
                               )}
                               <button
