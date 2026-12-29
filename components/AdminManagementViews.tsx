@@ -28,6 +28,7 @@ import {
 import { downloadAdminPdf, type PdfKind } from '@/lib/admin-pdf';
 import ExcelReportCard from './ExcelReportCard';
 import type { SalesReportInput } from '@/lib/sales-excel';
+import AdminSalesmanActivity from './AdminSalesmanActivity';
 
 export function AdminUsersView() {
   const [users, setUsers] = useState<SalesDirectoryUser[]>([]);
@@ -387,6 +388,7 @@ export function AdminSalesmenView({
 }) {
   const [newName, setNewName] = useState('');
   const [query, setQuery] = useState('');
+  const [selectedSalesman, setSelectedSalesman] = useState<string | null>(null);
 
   const allSalesmen = useMemo(() => {
     const names = new Set<string>();
@@ -417,6 +419,7 @@ export function AdminSalesmenView({
 
   return (
     <div className="space-y-3.5">
+      {selectedSalesman && <div className="space-y-2"><button type="button" onClick={() => setSelectedSalesman(null)} className="rounded-xl bg-[#EAF2FF] px-3 py-2 text-xs font-bold text-[#0B6EF3]">← All Salesmen</button><AdminSalesmanActivity salesmanName={selectedSalesman} dealers={dealers} visits={callLogs} expenses={expenses} /></div>}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -470,7 +473,11 @@ export function AdminSalesmenView({
           .map((s) => (
             <div
               key={s.name}
-              className="p-3.5 rounded-2xl bg-white border border-[#E1E8F3] fs-card-shadow flex items-center gap-3"
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedSalesman(s.name)}
+              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setSelectedSalesman(s.name); }}
+              className="p-3.5 rounded-2xl bg-white border border-[#E1E8F3] fs-card-shadow flex items-center gap-3 cursor-pointer hover:border-[#0B6EF3]"
             >
               <div className="w-10 h-10 rounded-full bg-[#EAF2FF] text-[#0B6EF3] flex items-center justify-center shrink-0">
                 <UserCheck className="w-5 h-5" />
