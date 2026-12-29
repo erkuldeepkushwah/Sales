@@ -1040,7 +1040,7 @@ export default function AppListViews({
                                       salesmanName: dealer.salesmanName,
                                       phone,
                                     });
-                                    const count = getDealerCallStats(dealer.id, dealer.salesmanName).totalAttempts + 1;
+                                    const count = getDealerCallStats(dealer.id, dealer.salesmanName).totalAttempts;
                                     onNotify(`Opening dialer for ${phone} · Attempt #${count}. Other invalid / duplicate numbers were skipped.`);
                                   }}
                                   aria-label={`Call ${dealer.shopName}`}
